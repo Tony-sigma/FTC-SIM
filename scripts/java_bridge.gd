@@ -142,6 +142,7 @@ func _zero_robot() -> void:
 	robot.intake_front_power = 0.0
 	robot.intake_back_power = 0.0
 	robot.shooter_power = 0.0
+	robot.turret_servo_driven = false
 	robot.shooter_fault = ""
 	_lever_cmd.clear()
 	robot.lever_fight = [false, false]
@@ -189,7 +190,8 @@ func _apply(msg: Dictionary) -> void:
 		var pos := clampf(float(servos[name]), 0.0, 1.0)
 		if name == _turret:
 			# A Java OpMode drives the real servo: 0.5 = straight ahead, and the whole servo travel, through
-			# the gears, is turret_range_deg of turret (64 deg for a 300 deg servo on 15:70 gears).
+			# the gears, is turret_range_deg of turret (386 deg for the 5-Turn servo on 15:70 gears).
+			robot.turret_servo_driven = true
 			robot.turret_servo = pos
 			robot.turret_goal_deg = wrapf(robot.turret_home_deg + (pos - 0.5) * robot.turret_range_deg(), -180.0, 180.0)
 		elif name == _hood:

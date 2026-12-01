@@ -64,6 +64,9 @@ var shots_fired := 0
 ## Balls inside each feeder, the one nearest the shooter first:
 ## { p: progress 0 (just swallowed) .. 1 (waiting at the neck), kind: "pollen" / "nectar_red" / "nectar_blue" }.
 var feeders: Array = [[], []]
+## True while a Java OpMode drives the turret servo: the turret then follows the servo position through
+## its real travel and end stops, and has to go the long way round where the real one would.
+var turret_servo_driven := false
 ## What is wrong with how the code drives the two shooter motors ("" = nothing).
 var shooter_fault := ""
 ## True while the two servos of a lever (front, back) are told to go different ways and fight each other.
@@ -271,7 +274,7 @@ func toggle_shell() -> void:
 
 func _update_mechanisms(dt: float) -> void:
 	# Positive turret angle = counter-clockwise seen from above (same sense as heading).
-	if turret_continuous:
+	if turret_continuous and not turret_servo_driven:
 		var goal := turret_goal_deg
 		if aim_point != null:
 			# The shooter looks along the turret's +X; find the turret angle that points +X at the target.

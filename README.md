@@ -81,7 +81,7 @@ provides stand-ins with the same names as the FTC SDK classes (`java/sdk`).
 - Motors (`DcMotor` / `DcMotorEx`): `frontLeft`, `frontRight`, `backLeft`, `backRight`, `intakeA`,
   `intakeB`, `shooterLeft`, `shooterRight`, and the odometry pods as encoders `odoX`, `odoY`.
   Directions, run modes, `RUN_TO_POSITION`, encoders and `getVelocity()` work.
-- Servos: `turretServo` (0.5 = centre; 0..1 = the servo's travel through the gears, 64° of turret), `hoodServo`, `gateServo`
+- Servos: `turretServo` (0.5 = centre; 0..1 = the servo's travel through the gears, 386° of turret), `hoodServo`, `gateServo`
   (above 0.5 = open), and two servos per lever, one at each end of its bar: `leverFrontLeft` + `leverFrontRight` and
   `leverBackLeft` + `leverBackRight`. The right-hand one of each pair is mirrored in the sim, so the code
   must reverse it; if it does not, the pair fights and the HUD says so.
@@ -143,7 +143,7 @@ travel, the shot table) is in one block of settings at the top, and a device tha
 robot configuration is skipped and listed on the Driver Station instead of crashing.
 
 A Java OpMode gets the **real** turret: the servo's travel through the 15:70 gears
-(`turret.servo_range_deg` × 15/70 = 64° for a 300° servo), with end stops. Only the built-in keyboard
+(`turret.servo_range_deg` × 15/70 = 386° for the robot's 5-Turn servo), with an end stop at each end. Only the built-in keyboard
 driving has the free-spinning 360° turret. The shot table was generated from the sim, so on the real
 robot it is a starting point to tune.
 

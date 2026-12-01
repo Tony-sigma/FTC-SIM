@@ -117,12 +117,12 @@ func _run() -> void:
 	key(KEY_1, false)
 	key(KEY_LEFT, false)
 	check("A button deploys a lever, D-pad turns the turret", robot.lever_front_deg > 130.0 and robot.turret_from_home_deg() > 5.0, "lever %.0f, turret %.1f" % [robot.lever_front_deg, robot.turret_from_home_deg()])
-	check("the turret stops at the end of the real servo's travel (300 deg through 15:70 = 64 deg in all)", absf(robot.turret_from_home_deg() - robot.turret_range_deg() / 2.0) < 0.5, "turret %.1f" % robot.turret_from_home_deg())
+	check("D-pad keeps turning the turret past the 32 degrees where a 300 deg servo would stop", robot.turret_from_home_deg() > 36.0 and robot.turret_from_home_deg() < 130.0, "turret %.1f" % robot.turret_from_home_deg())
 	key(KEY_1, true)
 	await steps(10)
 	key(KEY_1, false)
 	# Camera: the OpMode's own auto-aim finds our hive's tag and centres the turret on it. The robot has
-	# to face the hive roughly, as on the real field: the turret only covers 32 degrees each way.
+	# to face the hive roughly here, so the search is short.
 	robot.set_pose_ftc(34, -50, 145)
 	main.pollen.clear()
 	for i in 2:

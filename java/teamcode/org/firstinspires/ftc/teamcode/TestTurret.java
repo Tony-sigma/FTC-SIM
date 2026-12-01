@@ -24,7 +24,7 @@ public class TestTurret extends OpMode {
     static final boolean LEFT_IS_BIGGER = true;
     static final double NUDGE_PER_LOOP = 0.002;
     // Only used for the angle shown on screen: servo travel through the 15-tooth : 70-tooth gears.
-    static final double SERVO_TRAVEL_DEG = 300.0;
+    static final double SERVO_TRAVEL_DEG = 1800.0;   // the 5-Turn servo (a standard servo is 300)
     static final double GEAR_RATIO = 15.0 / 70.0;
 
     private Servo servo;

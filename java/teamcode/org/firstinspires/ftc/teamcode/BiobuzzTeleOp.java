@@ -100,13 +100,15 @@ public class BiobuzzTeleOp extends OpMode {
     // ---- Turret servo (check with "Test: Turret") ----
     /** Servo position that points the shooter straight ahead. */
     static final double TURRET_CENTER = 0.5;
-    /** The furthest the servo may go each way before something hits. */
+    /** The furthest the servo may go each way before something hits or the wires wind up too far. */
     static final double TURRET_MIN = 0.0, TURRET_MAX = 1.0;
     /**
      * How many degrees the TURRET turns when the servo goes from position 0 to 1: servo travel x 15 / 70.
-     * A 300 degree servo gives 64.3. A 5-turn (1800 degree) servo would give 385.7.
+     * The robot has a 5-Turn servo (1800 degrees): 1800 x 15 / 70 = 385.7, a little more than one full
+     * turn, so the turret can point anywhere. (A 300 degree servo would give only 64.3.) Check it with
+     * "Test: Turret": moving the servo by 0.10 should turn the turret about 39 degrees.
      */
-    static final double TURRET_TRAVEL_DEG = 64.3;
+    static final double TURRET_TRAVEL_DEG = 385.7;
     /** +1 if a bigger servo position turns the turret LEFT (counter-clockwise seen from above), -1 if it turns it right. */
     static final double TURRET_LEFT_SIGN = 1.0;
     /** How fast the turret can really turn. Torque servo about 50 deg/s, Speed servo about 115. The aim never asks for more. */
@@ -191,6 +193,7 @@ public class BiobuzzTeleOp extends OpMode {
     private boolean fieldCentric = true, autoAim = false, nectarMode = false;
     private boolean leverFrontOut = false, leverBackOut = false;
     private boolean lastA, lastB, lastY, lastRightStick, lastLeftStick, lastUp2, lastDown2;
+    private double unwindUntil = 0.0;
     private double sweepDirection = 1.0, lastLoopTime = 0.0;
     // What the camera last saw of our raised cell.
     private boolean seesCell = false;
@@ -335,7 +338,10 @@ public class BiobuzzTeleOp extends OpMode {
         boolean cellKnown = seesCell && now - cellSeenAt < 0.5;
 
         // ---- turret ----
-        if (gamepad1.right_stick_button && !lastRightStick) autoAim = !autoAim;
+        if (gamepad1.right_stick_button && !lastRightStick) {
+            autoAim = !autoAim;
+            sweepDirection = turret > TURRET_CENTER ? -1.0 : 1.0;   // start any search by coming back towards the middle
+        }
         lastRightStick = gamepad1.right_stick_button;
         double maxStep = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * dt;   // furthest the servo can really get in one loop
         if (gamepad1.dpad_left) { turret += TURRET_LEFT_SIGN * maxStep; autoAim = false; }
@@ -348,11 +354,20 @@ public class BiobuzzTeleOp extends OpMode {
                     double step = TURRET_LEFT_SIGN * cellBearing / TURRET_TRAVEL_DEG * AIM_GAIN;
                     turret += Math.max(-maxStep * 3.0, Math.min(maxStep * 3.0, step));
                 }
-            } else {
+            } else if (now >= unwindUntil) {
                 // Nothing in view: sweep slowly from one end to the other until the cell shows up.
                 turret += sweepDirection * maxStep * 0.6;
                 if (turret >= TURRET_MAX) sweepDirection = -1.0;
                 if (turret <= TURRET_MIN) sweepDirection = 1.0;
+            }
+            // At the end of its travel with the cell still further round: a turret with more than a full
+            // turn of travel can get there the other way, by going one whole turn back. It takes a
+            // few seconds, during which the camera sees nothing.
+            double fullTurn = 360.0 / TURRET_TRAVEL_DEG;
+            if (cellKnown && Math.abs(cellBearing) > AIM_TOLERANCE_DEG && fullTurn < TURRET_MAX - TURRET_MIN) {
+                boolean wantsMore = TURRET_LEFT_SIGN * cellBearing > 0;
+                if (turret >= TURRET_MAX && wantsMore) { turret -= fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
+                else if (turret <= TURRET_MIN && !wantsMore) { turret += fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
             }
         }
         turret = Math.max(TURRET_MIN, Math.min(TURRET_MAX, turret));
