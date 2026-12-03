@@ -130,8 +130,11 @@ public class CameraShooterTeleOp extends OpMode {
     static final int CAMERA_WIDTH = 640, CAMERA_HEIGHT = 480;
     static final boolean CAMERA_MJPEG = true;
     /** Lens calibration made at that picture size. Without it the turret still aims, but the distance is wrong. */
-    static final boolean USE_LENS_CALIBRATION = false;
-    static final double LENS_FX = 0.0, LENS_FY = 0.0, LENS_CX = 0.0, LENS_CY = 0.0;
+    // These four are an ESTIMATE from the lens angle (about 100 degrees at 640x480), not a calibration:
+    // better than nothing, but the distance may be well off. Correct fx and fy with the tape-measure
+    // check in "Test: Camera" (TAPE_DISTANCE_IN), or replace all four with a real calibration.
+    static final boolean USE_LENS_CALIBRATION = true;
+    static final double LENS_FX = 380.0, LENS_FY = 380.0, LENS_CX = 320.0, LENS_CY = 240.0;
 
     /**
      * THE SHOT TABLE: distance from the camera to the cell's opening (inches), hood (0 = flattest,

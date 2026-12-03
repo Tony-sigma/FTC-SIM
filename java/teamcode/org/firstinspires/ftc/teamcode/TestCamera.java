@@ -52,9 +52,16 @@ public class TestCamera extends OpMode {
      * knows this camera model, and otherwise warns that distances will be wrong.
      */
     static final double[][] LENS = {
-        {0, 0, 0, 0},   // camera 1
-        {0, 0, 0, 0},   // camera 2
+        {380, 380, 320, 240},   // camera 1: an ESTIMATE from the lens angle (about 100 degrees), not a calibration
+        {0, 0, 0, 0},           // camera 2
     };
+    /**
+     * Quick correction with a tape measure, instead of a calibration program. Put the hive in the middle
+     * of the picture (bearing near 0), measure from the lens to the middle of the cell's opening, and type
+     * that number of inches here. The screen then shows what fx and fy should be. Put that value in LENS
+     * (both fx and fy), set this back to 0, and check again from another distance.
+     */
+    static final double TAPE_DISTANCE_IN = 0.0;
     // ===================================================================================
 
     private VisionPortal visionPortal;
@@ -121,6 +128,11 @@ public class TestCamera extends OpMode {
                 boolean rightWayUp = Math.abs(detection.ftcPose.roll) < 90;
                 telemetry.addLine(String.format("   distance %.1f in   bearing %.1f   elevation %.1f", distance, detection.ftcPose.bearing, detection.ftcPose.elevation));
                 telemetry.addLine(String.format("   roll %.0f  ->  %s", detection.ftcPose.roll, rightWayUp ? "RAISED cell, can score" : "lowered cell, do not aim here"));
+                // The distance the camera works out grows in step with fx, so one tape measurement corrects it.
+                if (TAPE_DISTANCE_IN > 0 && LENS[chosen][0] > 0 && distance > 1 && Math.abs(detection.ftcPose.bearing) < 8)
+                    telemetry.addLine(String.format("   tape says %.1f in  ->  set fx and fy to %.0f", TAPE_DISTANCE_IN, LENS[chosen][0] * TAPE_DISTANCE_IN / distance));
+                else if (TAPE_DISTANCE_IN > 0 && LENS[chosen][0] > 0)
+                    telemetry.addLine("   (turn the camera so the bearing is near 0 for the tape correction)");
             } else if (detection instanceof AprilTagSingleDetection) {
                 AprilTagSingleDetection single = (AprilTagSingleDetection) detection;
                 telemetry.addLine(String.format("== single tag, ID %d", single.id));
