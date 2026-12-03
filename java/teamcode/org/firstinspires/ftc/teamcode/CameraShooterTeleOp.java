@@ -169,6 +169,7 @@ public class CameraShooterTeleOp extends OpMode {
     private boolean flywheelOn = false, autoAim = false, nectarMode = false;
     private boolean lastX, lastY, lastA, lastRightStick, lastLeftStick;
     private double unwindUntil = 0.0;
+    private double lastFrameAt = 0.0;
     private double sweepDirection = 1.0, lastLoopTime = 0.0, flywheelOnSince = 0.0;
     private double dipRpm = 0.0, dipSeenAt = -10.0;
     // What the camera last saw of our raised cell.
@@ -260,8 +261,10 @@ public class CameraShooterTeleOp extends OpMode {
                 // The camera rides on the turret, so the bearing is how many degrees the turret still has
                 // to turn left. Correct a share of it on every new picture, never faster than the servo.
                 if (freshFrame) {
+                    // No further than the servo can really turn in the time since the last camera picture.
+                    double limit = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * Math.min(0.2, now - lastFrameAt) * 1.5;
                     double step = TURRET_LEFT_SIGN * cellBearing / TURRET_TRAVEL_DEG * AIM_GAIN;
-                    turret += Math.max(-maxStep * 3.0, Math.min(maxStep * 3.0, step));
+                    turret += Math.max(-limit, Math.min(limit, step));
                 }
             } else if (now >= unwindUntil) {
                 // Nothing in view: sweep slowly from one end to the other until the cell shows up.
@@ -282,6 +285,7 @@ public class CameraShooterTeleOp extends OpMode {
         turret = Math.max(TURRET_MIN, Math.min(TURRET_MAX, turret));
         boolean turretAtEnd = autoAim && cellKnown && (turret <= TURRET_MIN || turret >= TURRET_MAX) && Math.abs(cellBearing) > AIM_TOLERANCE_DEG;
         set(turretServo, turret);
+        if (freshFrame) lastFrameAt = now;
 
         // ---- hood and flywheel speed ----
         if (gamepad1.x && !lastX) flywheelOn = !flywheelOn;

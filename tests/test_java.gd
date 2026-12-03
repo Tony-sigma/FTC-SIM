@@ -61,6 +61,39 @@ func _run() -> void:
 	await steps(60)
 	check("motors are off after the OpMode ends", robot.get_speed() < 0.01 and absf(robot.omega) < 0.01)
 
+	# ---- Auto: Just Shoot: stands still, aims with the camera, shoots what it starts with ----
+	main.reset_all()
+	await steps(10)
+	p0 = robot.get_pose_ftc()
+	var loaded0: int = robot.held_total()
+	runner.launch("Auto: Just Shoot")
+	ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 60.0)
+	check("Auto: Just Shoot compiles, connects and waits in INIT", ok, runner.log_tail)
+	check("nothing runs before start", robot.shooter_power == 0.0 and robot.shots_fired == 0)
+	main._start_pressed()
+	ok = await wait_for(func(): return robot.shots_fired >= loaded0, 20.0)
+	await steps(240)
+	p1 = robot.get_pose_ftc()
+	# The cell starts with 3 nectar (79.5 g); two pollen going in take it over 100 g and tip the hive.
+	check("it shoots every ball it started with, tips our hive with them, and does not drive", ok and robot.shots_fired == loaded0 and main.field.tips["red"] == 1 and p1.distance_to(p0) < 0.5,
+		"fired %d of %d, hive tips %d, moved %.2f in" % [robot.shots_fired, loaded0, main.field.tips["red"], p1.distance_to(p0)])
+	ok = await wait_for(func(): return robot.shooter_power == 0.0, 12.0)
+	check("then it switches the flywheel off and waits", ok and bridge.telemetry.contains("Finished shooting"), bridge.telemetry.strip_edges().replace("\n", " | "))
+	# The same autonomous with no camera in the configuration: it must still shoot, with the fixed values.
+	main.reset_all()
+	await wait_for(func(): return not bridge.connected and not runner.is_running(), 5.0)
+	var cfg = root.get_node("Config")
+	var real_camera = cfg.data["camera"]["name"]
+	cfg.data["camera"]["name"] = "No Camera Here"
+	await steps(10)
+	runner.launch("Auto: Just Shoot")
+	ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 60.0)
+	main._start_pressed()
+	ok = await wait_for(func(): return robot.shots_fired >= loaded0, 20.0)
+	check("with no camera it still shoots, using the fixed turret, hood and speed", ok and bridge.telemetry.contains("none: shooting with the fixed values") and absf(robot.turret_from_home_deg()) < 2.0,
+		"fired %d, turret %.1f deg | %s" % [robot.shots_fired, robot.turret_from_home_deg(), bridge.telemetry.strip_edges().replace("\n", " | ")])
+	cfg.data["camera"]["name"] = real_camera
+
 	# ---- TeleOp driven by (simulated) key presses ----
 	main.reset_all()
 	await steps(10)

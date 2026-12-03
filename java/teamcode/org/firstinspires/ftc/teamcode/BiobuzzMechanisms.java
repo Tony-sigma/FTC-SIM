@@ -1,0 +1,284 @@
+package org.firstinspires.ftc.teamcode;
+
+import static org.firstinspires.ftc.teamcode.BiobuzzTeleOp.*;
+
+import android.util.Size;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Everything on the robot except the wheels, for AUTONOMOUS programs: levers, intakes and feeders, gate,
+ * flywheel, hood, turret and the camera. It is not an OpMode. An autonomous makes one of these, tells
+ * it what to do ("front lever out", "intake on", "shoot"), and calls update() on every loop.
+ *
+ * All the robot's own numbers (motor directions, servo positions, the shot table, the turret travel...)
+ * are READ FROM BiobuzzTeleOp, so there is only one place to change them. Only the few settings that
+ * matter in autonomous alone are here.
+ */
+public class BiobuzzMechanisms {
+
+    // ---------------- settings for autonomous only ----------------
+    /** How long the feeders push balls into a ready flywheel for one "shoot". About enough for four balls. */
+    static final double SHOOT_FEED_SECONDS = 3.0;
+    /** Give up on a "shoot" after this long, ready or not, so the autonomous never gets stuck. */
+    static final double SHOOT_GIVE_UP_SECONDS = 7.0;
+    /** If the camera has not found our hive this long after "shoot" was asked for, shoot with the fixed values below. */
+    static final double CAMERA_WAIT_SECONDS = 2.0;
+    /** Shooting WITHOUT the camera: turret position, hood (0 flattest .. 1 steepest) and flywheel speed. Find them by hand in the TeleOp from where the robot will stand. */
+    static final double BLIND_TURRET = TURRET_CENTER, BLIND_HOOD = 1.0, BLIND_RPM = 1400.0;
+    // ---------------------------------------------------------------
+
+    private final Telemetry telemetry;
+    private final DcMotorEx intakeA, intakeB, shooterLeft, shooterRight;
+    private final Servo turretServo, hoodServo, gateServo;
+    private final Servo[] leverFront, leverBack;
+    private VisionPortal visionPortal;
+    private AprilTagProcessor aprilTag;
+    private final List<String> missing = new ArrayList<>();
+
+    // What the autonomous has asked for.
+    private boolean frontLeverOut = false, backLeverOut = false, intakeOn = false, flywheelOn = false, aimOn = false, shooting = false;
+
+    private double turret = TURRET_CENTER, hood = BLIND_HOOD, targetRpm = BLIND_RPM;
+    private double lastTime = -1.0, shootAskedAt = 0.0, fedFor = 0.0, unwindUntil = 0.0, sweepDirection = 1.0;
+    private double speedSum = 0.0, speedSeenAt = 0.0;
+    private boolean speedBlind = false, sawCellThisShot = false;
+    private double lastFrameAt = 0.0;
+    private boolean seesCell = false;
+    private double cellBearing = 0.0, cellDistance = 0.0, cellSeenAt = -10.0;
+    private int shotsAsked = 0;
+
+    public BiobuzzMechanisms(HardwareMap hardwareMap, Telemetry telemetry) {
+        this.telemetry = telemetry;
+        intakeA = motor(hardwareMap, "intakeA", REVERSE_INTAKE_A);
+        intakeB = motor(hardwareMap, "intakeB", REVERSE_INTAKE_B);
+        shooterLeft = motor(hardwareMap, "shooterLeft", REVERSE_SHOOTER_LEFT);
+        shooterRight = motor(hardwareMap, "shooterRight", REVERSE_SHOOTER_RIGHT);
+        for (DcMotorEx m : new DcMotorEx[]{shooterLeft, shooterRight}) {
+            if (m == null) continue;
+            m.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+            m.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);   // update() holds the speed, not the hub
+        }
+        turretServo = servo(hardwareMap, "turretServo", false);
+        hoodServo = servo(hardwareMap, "hoodServo", false);
+        gateServo = servo(hardwareMap, "gateServo", false);
+        set(gateServo, GATE_CLOSED);   // shut from INIT on, so the balls the robot starts with stay put
+        leverFront = new Servo[]{servo(hardwareMap, "leverFrontLeft", REVERSE_LEVER_FRONT_LEFT), servo(hardwareMap, "leverFrontRight", REVERSE_LEVER_FRONT_RIGHT)};
+        leverBack = new Servo[]{servo(hardwareMap, "leverBackLeft", REVERSE_LEVER_BACK_LEFT), servo(hardwareMap, "leverBackRight", REVERSE_LEVER_BACK_RIGHT)};
+
+        WebcamName webcam = hardwareMap.tryGet(WebcamName.class, CAMERA_NAME);
+        if (webcam == null) {
+            missing.add(CAMERA_NAME);
+        } else {
+            AprilTagProcessor.Builder tags = new AprilTagProcessor.Builder();
+            if (USE_LENS_CALIBRATION) tags.setLensIntrinsics(LENS_FX, LENS_FY, LENS_CX, LENS_CY);
+            aprilTag = tags.build();
+            visionPortal = new VisionPortal.Builder()
+                .setCamera(webcam)
+                .setCameraResolution(new Size(CAMERA_WIDTH, CAMERA_HEIGHT))
+                .setStreamFormat(CAMERA_MJPEG ? VisionPortal.StreamFormat.MJPEG : VisionPortal.StreamFormat.YUY2)
+                .addProcessor(aprilTag)
+                .build();
+        }
+    }
+
+    // ---------------- what an autonomous can ask for ----------------
+
+    public void setFrontLever(boolean out) { frontLeverOut = out; }
+    public void setBackLever(boolean out) { backLeverOut = out; }
+    /** Both intakes and feeders pulling balls in. The gate stays shut, so they wait at the neck. */
+    public void setIntake(boolean on) { intakeOn = on; }
+
+    /** Spin the flywheel up and start looking for our hive, so a shot is ready sooner. Do this on the way to the shooting spot. */
+    public void prepareToShoot() {
+        flywheelOn = true;
+        if (!aimOn) sweepDirection = turret > TURRET_CENTER ? -1.0 : 1.0;
+        aimOn = true;
+    }
+
+    /** Start one "shoot": aim, get up to speed, then feed everything on board. Ask shootingDone() when to move on. */
+    public void startShooting() {
+        prepareToShoot();
+        shooting = true;
+        shootAskedAt = lastTime < 0 ? 0.0 : lastTime;
+        fedFor = 0.0;
+        sawCellThisShot = false;
+        shotsAsked++;
+    }
+
+    /** True once the feeders have pushed balls into a ready flywheel for long enough, or it has taken too long. */
+    public boolean shootingDone() {
+        return !shooting || fedFor >= SHOOT_FEED_SECONDS || lastTime - shootAskedAt >= SHOOT_GIVE_UP_SECONDS;
+    }
+
+    public void stopShooting() { shooting = false; }
+
+    /** Flywheel off, stop aiming, turret back to straight ahead. */
+    public void rest() {
+        shooting = false;
+        flywheelOn = false;
+        aimOn = false;
+        turret = TURRET_CENTER;
+    }
+
+    public void close() {
+        power(shooterLeft, 0.0);
+        power(shooterRight, 0.0);
+        power(intakeA, 0.0);
+        power(intakeB, 0.0);
+        if (visionPortal != null) visionPortal.close();
+    }
+
+    // ---------------- call this on every loop ----------------
+
+    /** `now` = the OpMode's getRuntime(). */
+    public void update(double now) {
+        if (lastTime < 0) { lastTime = now; if (shooting) shootAskedAt = now; }
+        double dt = Math.max(0.001, Math.min(0.1, now - lastTime));
+        lastTime = now;
+
+        // ---- camera: our raised hive cell (see BiobuzzTeleOp for the explanation) ----
+        boolean freshFrame = false;
+        if (aprilTag != null) {
+            List<AprilTagDetection> fresh = aprilTag.getFreshDetections();
+            if (fresh != null) {
+                freshFrame = true;
+                seesCell = false;
+                for (AprilTagDetection d : fresh) {
+                    if (seesCell || !(d instanceof AprilTagClusterDetection)) continue;
+                    AprilTagClusterDetection cluster = (AprilTagClusterDetection) d;
+                    if (cluster.metadata == null || cluster.ftcPose == null) continue;
+                    if (!cluster.metadata.name.startsWith(OUR_ALLIANCE) || Math.abs(cluster.ftcPose.roll) >= 90) continue;
+                    seesCell = true;
+                    cellSeenAt = now;
+                    cellBearing = cluster.ftcPose.bearing;
+                    cellDistance = Math.sqrt(cluster.ftcPose.x * cluster.ftcPose.x + cluster.ftcPose.y * cluster.ftcPose.y + cluster.ftcPose.z * cluster.ftcPose.z);
+                }
+            }
+        }
+        boolean cellKnown = seesCell && now - cellSeenAt < 0.5;
+        if (cellKnown && shooting) sawCellThisShot = true;
+        // No camera, or it has not found the hive in time: shoot with the fixed values instead.
+        boolean blind = aprilTag == null || (shooting && !sawCellThisShot && now - shootAskedAt > CAMERA_WAIT_SECONDS);
+
+        // ---- turret ----
+        double maxStep = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * dt;
+        if (blind && shooting) {
+            turret = BLIND_TURRET;
+        } else if (aimOn) {
+            if (cellKnown) {
+                if (freshFrame) {
+                    // No further than the servo can really turn in the time since the last camera picture.
+                    double limit = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * Math.min(0.2, now - lastFrameAt) * 1.5;
+                    double step = TURRET_LEFT_SIGN * cellBearing / TURRET_TRAVEL_DEG * AIM_GAIN;
+                    turret += Math.max(-limit, Math.min(limit, step));
+                }
+            } else if (now >= unwindUntil) {
+                turret += sweepDirection * maxStep * 0.6;
+                if (turret >= TURRET_MAX) sweepDirection = -1.0;
+                if (turret <= TURRET_MIN) sweepDirection = 1.0;
+            }
+            double fullTurn = 360.0 / TURRET_TRAVEL_DEG;
+            if (cellKnown && Math.abs(cellBearing) > AIM_TOLERANCE_DEG && fullTurn < TURRET_MAX - TURRET_MIN) {
+                boolean wantsMore = TURRET_LEFT_SIGN * cellBearing > 0;
+                if (turret >= TURRET_MAX && wantsMore) { turret -= fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
+                else if (turret <= TURRET_MIN && !wantsMore) { turret += fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
+            }
+        }
+        turret = Math.max(TURRET_MIN, Math.min(TURRET_MAX, turret));
+        set(turretServo, turret);
+        if (freshFrame) lastFrameAt = now;
+
+        // ---- hood and flywheel speed ----
+        if (blind && shooting) {
+            hood = BLIND_HOOD;
+            targetRpm = BLIND_RPM;
+        } else if (cellKnown) {
+            double[] shot = lookUpShot(cellDistance);
+            hood = shot[0];
+            targetRpm = shot[1];
+        }
+        set(hoodServo, HOOD_FLAT + hood * (HOOD_STEEP - HOOD_FLAT));
+
+        DcMotorEx speedMotor = SHOOTER_SPEED_FROM_LEFT ? shooterLeft : shooterRight;
+        double actualRpm = speedMotor == null ? 0.0 : Math.abs(speedMotor.getVelocity()) / SHOOTER_TICKS_PER_REV * 60.0;
+        double shooterPower = flywheelPower(flywheelOn ? targetRpm : 0.0, actualRpm, now, dt);
+        power(shooterLeft, shooterPower);
+        power(shooterRight, shooterPower);
+
+        // ---- feeders and gate ----
+        boolean speedReady = flywheelOn && (!SHOOTER_HOLD_SPEED || speedBlind || Math.abs(actualRpm - targetRpm) <= SPEED_TOLERANCE * targetRpm);
+        boolean aimReady = blind || (cellKnown && Math.abs(cellBearing) <= AIM_TOLERANCE_DEG);
+        boolean fire = shooting && speedReady && aimReady;
+        if (fire) fedFor += dt;
+        double feed = (intakeOn || fire || (shooting && gateServo != null)) ? 1.0 : 0.0;
+        set(gateServo, fire ? GATE_OPEN : GATE_CLOSED);   // the gate first, then the feeders
+        power(intakeA, feed);
+        power(intakeB, feed);
+
+        // ---- levers ----
+        for (Servo s : leverFront) set(s, frontLeverOut ? LEVER_FRONT_OUT : LEVER_FRONT_IN);
+        for (Servo s : leverBack) set(s, backLeverOut ? LEVER_BACK_OUT : LEVER_BACK_IN);
+
+        // ---- Driver Station ----
+        telemetry.addData("Levers", "front %s   back %s", frontLeverOut ? "OUT" : "in", backLeverOut ? "OUT" : "in");
+        telemetry.addData("Intake", intakeOn ? "ON" : "off");
+        telemetry.addData("Flywheel", "%.0f of %.0f rpm", actualRpm, flywheelOn ? targetRpm : 0.0);
+        if (aprilTag == null) telemetry.addData("Camera", "none: shooting with the fixed values");
+        else if (cellKnown) telemetry.addData("Camera", "our cell: bearing %.1f  distance %.1f in", cellBearing, cellDistance);
+        else telemetry.addData("Camera", blind && shooting ? "hive not found: shooting with the fixed values" : "no scorable cell in view");
+        telemetry.addData("Shot", !shooting ? "-" : fire ? String.format("FIRING (%.1f of %.1f s)", fedFor, SHOOT_FEED_SECONDS) : !speedReady ? "waiting for the flywheel" : "waiting for the aim");
+        telemetry.addData("Shots asked for", shotsAsked);
+        if (!missing.isEmpty()) telemetry.addData("NOT in this configuration", missing);
+    }
+
+    /** The same speed control as the TeleOp: one encoder measures, both shooter motors get the same power. */
+    private double flywheelPower(double wantedRpm, double measuredRpm, double now, double dt) {
+        if (wantedRpm <= 0.0) {
+            speedSum = 0.0;
+            speedBlind = false;
+            speedSeenAt = now;
+            return 0.0;
+        }
+        double base = Math.min(1.0, wantedRpm / SHOOTER_MAX_RPM);
+        if (measuredRpm > 0.1 * wantedRpm) speedSeenAt = now;
+        if (now - speedSeenAt > 0.7) speedBlind = true;
+        if (!SHOOTER_HOLD_SPEED || speedBlind) return base;
+        double shortfall = (wantedRpm - measuredRpm) / SHOOTER_MAX_RPM;
+        if (Math.abs(shortfall) < 0.03) speedSum = Math.max(-0.15, Math.min(0.15, speedSum + shortfall * dt));
+        return Math.max(0.0, Math.min(1.0, base + SHOOTER_KP * shortfall + SHOOTER_KI * speedSum));
+    }
+
+    private DcMotorEx motor(HardwareMap hardwareMap, String name, boolean reversed) {
+        DcMotorEx m = hardwareMap.tryGet(DcMotorEx.class, name);
+        if (m == null) missing.add(name);
+        else m.setDirection(reversed ? DcMotorSimple.Direction.REVERSE : DcMotorSimple.Direction.FORWARD);
+        return m;
+    }
+
+    private Servo servo(HardwareMap hardwareMap, String name, boolean reversed) {
+        Servo s = hardwareMap.tryGet(Servo.class, name);
+        if (s == null) missing.add(name);
+        else s.setDirection(reversed ? Servo.Direction.REVERSE : Servo.Direction.FORWARD);
+        return s;
+    }
+
+    private static void power(DcMotorEx m, double p) {
+        if (m != null) m.setPower(p);
+    }
+
+    private static void set(Servo s, double position) {
+        if (s != null) s.setPosition(Math.max(0.0, Math.min(1.0, position)));
+    }
+}

@@ -9,7 +9,9 @@ public abstract class LinearOpMode extends OpMode {
     }
     public final boolean opModeIsActive() {
         boolean active = isStarted() && !isStopRequested();
-        if (active) Thread.yield();
+        // On the robot every pass of a loop takes a few milliseconds of talking to the hub. Here one pass
+        // takes one simulator tick, so a "while (opModeIsActive())" loop does not spin thousands of times a tick.
+        if (active) internalSimLink.waitForPacket();
         return active;
     }
     public final boolean opModeInInit() { return !isStarted() && !isStopRequested(); }

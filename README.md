@@ -133,6 +133,15 @@ heading and speed from it; nothing steers by it yet. The sim provides a stand-in
 and the camera, with no driving. The flywheel stays off until X is pressed, Y / A step its speed, and
 the screen shows a ready-made row for the shot table, so it is the tool for building that table.
 
+**Autonomous.** `BiobuzzMechanisms` is a helper (not an OpMode) that runs everything except the wheels
+for an autonomous: levers, intakes, gate, flywheel, hood, turret and camera. It reads the robot's
+settings from `BiobuzzTeleOp`, so they live in one place. `AutoJustShoot` ("Auto: Just Shoot") uses
+it to shoot the starting balls without driving; if the camera is missing or does not find the hive
+it shoots with fixed values. `java/robot_only/AutoPath.java` is the team's Pedro Pathing autonomous
+with the lever, intake and shoot steps added. It needs Pedro Pathing 3 and Ivy, so it lives outside
+the folder the sim compiles and cannot run in the sim; it has been compiled against the Pedro and Ivy
+sources, and its step order checked on the real Ivy scheduler.
+
 `BiobuzzTeleOp` is the full OpMode meant for the real robot. It uses the camera the way the FTC tech tip
 describes: right-stick click (T on the keyboard) makes the turret search for a cluster whose name
 starts with our colour and whose roll is the right way up, then keeps it centred using `bearing`.
