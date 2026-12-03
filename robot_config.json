@@ -70,6 +70,8 @@
   "intakes": {
     "_note": "One motor per intake + its feeder. Front = side A (plain Intake in the CAD), back = Intake-Mirrored. Both feeders lead into the shared neck under the shooter.",
     "motor_names": ["intakeA", "intakeB"],
+    "_mirrored_note": "From the team: the two intake motors are mounted mirrored like the shooter's, so the code has to reverse one of them. Taken to be intakeA (the one that behaved like shooterLeft when the feeders were run on the shooter program); still to be confirmed on the robot. A mirrored motor that is NOT reversed in the code pushes balls out instead of pulling them in.",
+    "motor_mirrored": [true, false],
     "motor_rpm": 6000.0,
     "mouth_width_in": 12.0,
     "mouth_reach_in": 4.0,

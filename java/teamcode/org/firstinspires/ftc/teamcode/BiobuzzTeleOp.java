@@ -59,7 +59,10 @@ public class BiobuzzTeleOp extends OpMode {
     static final RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
 
     // ---- Intakes / feeders (check with "Test: Intakes": positive must pull balls IN and up) ----
-    static final boolean REVERSE_INTAKE_A = false;
+    // The two intake motors are mounted mirrored, like the shooter's, so one is reversed. The team ran the
+    // feeders on the shooter program (left reversed, right not) and they worked; intakeA is taken to be
+    // that "left" one. Check with "Test: Intake + Feeder": each must pull balls IN. If both push out, swap these two.
+    static final boolean REVERSE_INTAKE_A = true;
     static final boolean REVERSE_INTAKE_B = false;
 
     // ---- Shooter (check with "Test: Shooter": both motors must turn the flywheel the SAME way) ----

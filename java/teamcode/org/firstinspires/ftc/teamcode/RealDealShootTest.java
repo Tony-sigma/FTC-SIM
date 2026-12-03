@@ -28,7 +28,10 @@ public class RealDealShootTest extends OpMode {
     // As found on the real robot: left reversed, right not.
     static final boolean REVERSE_SHOOTER_LEFT = true;
     static final boolean REVERSE_SHOOTER_RIGHT = false;
-    static final boolean REVERSE_INTAKE_A = false;
+    // The two intake motors are mounted mirrored, like the shooter's, so one is reversed. The team ran the
+    // feeders on the shooter program (left reversed, right not) and they worked; intakeA is taken to be
+    // that "left" one. Check with "Test: Intake + Feeder": each must pull balls IN. If both push out, swap these two.
+    static final boolean REVERSE_INTAKE_A = true;
     static final boolean REVERSE_INTAKE_B = false;
     /** Whose encoder measures the speed: true = shooterLeft, false = shooterRight. */
     static final boolean SPEED_FROM_LEFT = true;

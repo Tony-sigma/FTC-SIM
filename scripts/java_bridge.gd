@@ -21,6 +21,7 @@ var _stop := false
 var _prev := {}
 var _shooter := [0.0, 0.0]
 var _shooter_mirrored: Array = []
+var _intake_mirrored: Array = []
 var _shooter_ticks := 0.0
 
 var _drive: Array = []
@@ -47,6 +48,7 @@ func apply_config() -> void:
 	_intakes = Config.value("intakes.motor_names", ["intakeA", "intakeB"])
 	_shooters = Config.value("shooter.motor_names", ["shooterLeft", "shooterRight"])
 	_shooter_mirrored = Config.value("shooter.motor_mirrored", [false, false])
+	_intake_mirrored = Config.value("intakes.motor_mirrored", [false, false])
 	_odo = Config.value("odometry.names", ["odoX", "odoY"])
 	# Each lever has one or two servos: [[front lever's servos], [back lever's servos]].
 	_levers = []
@@ -166,9 +168,10 @@ func _apply(msg: Dictionary) -> void:
 		if i >= 0:
 			robot.wheel_powers[i] = p * _sign(i)
 		elif name == _intakes[0]:
-			robot.intake_front_power = p
+			# A mirrored motor pulls balls in on NEGATIVE power, so the code has to reverse it.
+			robot.intake_front_power = p * (-1.0 if _intake_mirrored.size() > 0 and bool(_intake_mirrored[0]) else 1.0)
 		elif _intakes.size() > 1 and name == _intakes[1]:
-			robot.intake_back_power = p
+			robot.intake_back_power = p * (-1.0 if _intake_mirrored.size() > 1 and bool(_intake_mirrored[1]) else 1.0)
 		elif _shooters.has(name):
 			# A mirrored motor turns the flywheel the other way for the same power, so the code has to
 			# reverse it. Two motors pushing opposite ways cancel out; both the wrong way spin it backwards.

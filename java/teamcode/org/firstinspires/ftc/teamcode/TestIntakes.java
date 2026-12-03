@@ -18,7 +18,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 @TeleOp(name = "Test: Intake + Feeder", group = "Tests")
 public class TestIntakes extends OpMode {
     static final String[] NAMES = {"intakeA", "intakeB"};
-    static final boolean[] REVERSED = {false, false};
+    static final boolean[] REVERSED = {true, false};   // the two motors are mounted mirrored: intakeA reversed (to be confirmed)
     static final double MAX_POWER = 1.0;
 
     private final DcMotor[] motors = new DcMotor[2];
