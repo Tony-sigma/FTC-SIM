@@ -278,7 +278,7 @@ func _gamepad(index: int, keys: bool) -> Dictionary:
 		var names := {JOY_BUTTON_A: "a", JOY_BUTTON_B: "b", JOY_BUTTON_X: "x", JOY_BUTTON_Y: "y",
 			JOY_BUTTON_DPAD_UP: "dpad_up", JOY_BUTTON_DPAD_DOWN: "dpad_down", JOY_BUTTON_DPAD_LEFT: "dpad_left", JOY_BUTTON_DPAD_RIGHT: "dpad_right",
 			JOY_BUTTON_LEFT_SHOULDER: "left_bumper", JOY_BUTTON_RIGHT_SHOULDER: "right_bumper",
-			JOY_BUTTON_LEFT_STICK: "left_stick_button", JOY_BUTTON_RIGHT_STICK: "right_stick_button", JOY_BUTTON_GUIDE: "guide"}
+			JOY_BUTTON_LEFT_STICK: "left_stick_button", JOY_BUTTON_RIGHT_STICK: "right_stick_button", JOY_BUTTON_GUIDE: "guide", JOY_BUTTON_BACK: "back"}
 		for btn in names:
 			if Input.is_joy_button_pressed(id, btn):
 				b.append(names[btn])
@@ -289,7 +289,7 @@ func _gamepad(index: int, keys: bool) -> Dictionary:
 		g["lt"] = maxf(g["lt"], _key(KEY_SHIFT))
 		g["rt"] = maxf(g["rt"], _key(KEY_SPACE))
 		var keymap := {KEY_CTRL: "left_bumper", KEY_B: "right_bumper", KEY_UP: "dpad_up", KEY_DOWN: "dpad_down",
-			KEY_LEFT: "dpad_left", KEY_RIGHT: "dpad_right", KEY_1: "a", KEY_2: "b", KEY_3: "x", KEY_4: "y", KEY_T: "right_stick_button"}
+			KEY_LEFT: "dpad_left", KEY_RIGHT: "dpad_right", KEY_1: "a", KEY_2: "b", KEY_3: "x", KEY_4: "y", KEY_T: "right_stick_button", KEY_G: "back"}
 		for k in keymap:
 			if Input.is_physical_key_pressed(k) and not b.has(keymap[k]):
 				b.append(keymap[k])

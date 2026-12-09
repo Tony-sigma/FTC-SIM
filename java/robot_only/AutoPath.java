@@ -36,12 +36,21 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *   path 7         both levers back UP as the path starts
  *
  * The levers, intakes and shooter are run by BiobuzzMechanisms, with the robot settings from BiobuzzTeleOp.
+ * The turret is aimed from the robot's position (Pedro Pathing's own), and the camera only corrects it.
+ * The TeleOp that follows carries on from the position this autonomous ends at.
  */
 @Autonomous(name = "AutoPath", group = "Autonomous")
 public class AutoPath extends LinearOpMode {
 
     /** The robot starts with balls on board and cannot hold more than four, so they are shot before collecting. Set to false to skip that. */
     static final boolean SHOOT_PRELOAD_FIRST = true;
+    /**
+     * The raised cell starts with 3 nectar in it, so two of the four balls shot at the start tip the hive
+     * over. After that the hive's other cell is the one to shoot at. The camera notices by itself when it
+     * sees the hive; this tells the odometry aim for when it does not. Set to false if the first shots
+     * do not tip the hive on the real field.
+     */
+    static final boolean PRELOAD_TIPS_THE_HIVE = true;
     /** How long to run the intakes at the end of path 1 and of path 5, in milliseconds. */
     static final double INTAKE_1_MS = 2500, INTAKE_2_MS = 2000;
 
@@ -63,6 +72,8 @@ public class AutoPath extends LinearOpMode {
     public Command autoRoutine() {
         return sequential(
             SHOOT_PRELOAD_FIRST ? shoot() : instant(() -> { }),
+            // The hive tips over once two of those balls are in, and its OTHER cell comes up: aim at that from now on.
+            instant(() -> { if (SHOOT_PRELOAD_FIRST && PRELOAD_TIPS_THE_HIVE) robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp()); }),
 
             instant(() -> robot.setFrontLever(true)),            // front lever down as path 1 starts
             follow(follower, path1()),
@@ -119,6 +130,7 @@ public class AutoPath extends LinearOpMode {
         follower.setPose(start);
         follower.update();
         robot = new BiobuzzMechanisms(hardwareMap, telemetry);
+        robot.setPose(start.x(), start.y(), start.heading());
 
         waitForStart();
         resetRuntime();
@@ -127,6 +139,8 @@ public class AutoPath extends LinearOpMode {
         while (opModeIsActive()) {
             follower.update();
             Scheduler.execute();
+            // Tell the mechanisms where the robot is, so the turret is aimed from the robot's position.
+            robot.setPose(follower.pose().x(), follower.pose().y(), follower.pose().heading());
             robot.update(getRuntime());   // levers, intakes, flywheel, turret, camera
 
             telemetry.addData("x", follower.pose().x());

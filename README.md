@@ -19,6 +19,7 @@ Driver practice and (later) real-OpMode testing for our FTC robot.
 | Slow mode (hold) | Left bumper | Ctrl |
 | Turret auto-aim on / off | Right-stick click | T |
 | Turret / hood by hand (switches auto-aim off) | D-pad | Z / X and ↑ / ↓ |
+| Java TeleOp only: aim at our hive's other cell | Back | G |
 | Front lever / back lever (toggle) | A / B | 1 / 2 |
 | Player-view ↔ robot-centric driving | Y | F |
 | Start a 2:00 driver-controlled match | Start | Enter |
@@ -126,8 +127,8 @@ servos, for when the rest of the robot is not built or wired yet.
 
 **Odometry:** the robot reads its two goBILDA 4-Bar pods through a goBILDA Pinpoint, configured as
 `pinpoint`. Both TeleOps show the position (inches forward and left of where the robot stood at INIT),
-heading and speed from it; nothing steers by it yet. The sim provides a stand-in for the SDK's
-`GoBildaPinpointDriver` with perfect pods (no slip, no drift).
+heading and speed from it, and `BiobuzzTeleOp` aims the turret by it (see below). The sim provides a
+stand-in for the SDK's `GoBildaPinpointDriver` with perfect pods (no slip, no drift).
 
 `CameraShooterTeleOp` ("Camera + Shooter") is the other half: turret, hood, flywheel, feeders, gate
 and the camera, with no driving. The flywheel stays off until X is pressed, Y / A step its speed, and
@@ -136,17 +137,28 @@ the screen shows a ready-made row for the shot table, so it is the tool for buil
 **Autonomous.** `BiobuzzMechanisms` is a helper (not an OpMode) that runs everything except the wheels
 for an autonomous: levers, intakes, gate, flywheel, hood, turret and camera. It reads the robot's
 settings from `BiobuzzTeleOp`, so they live in one place. `AutoJustShoot` ("Auto: Just Shoot") uses
-it to shoot the starting balls without driving; if the camera is missing or does not find the hive
-it shoots with fixed values. `java/robot_only/AutoPath.java` is the team's Pedro Pathing autonomous
+it to shoot the starting balls without driving, aiming from the starting spot (so it works with no
+camera). `java/robot_only/AutoPath.java` is the team's Pedro Pathing autonomous
 with the lever, intake and shoot steps added. It needs Pedro Pathing 3 and Ivy, so it lives outside
 the folder the sim compiles and cannot run in the sim; it has been compiled against the Pedro and Ivy
 sources, and its step order checked on the real Ivy scheduler.
 
-`BiobuzzTeleOp` is the full OpMode meant for the real robot. It uses the camera the way the FTC tech tip
-describes: right-stick click (T on the keyboard) makes the turret search for a cluster whose name
-starts with our colour and whose roll is the right way up, then keeps it centred using `bearing`.
-While it is locked on, the hood and the flywheel speed come from a table in the file (distance to the
-cell → hood, rpm), and the shot is held until the flywheel is at speed and the turret is on target.
+`BiobuzzTeleOp` is the full OpMode meant for the real robot. Right-stick click (T on the keyboard)
+switches auto-aim on. **The odometry does the aiming**: the code knows where the robot started
+(`START_X_IN`, `START_Y_IN`, `START_HEADING_DEG`, in the same coordinates as the Pedro Pathing paths:
+inches from the field corner on the audience's left) and where our hive's two cells are, so it turns
+the turret straight to the raised cell and takes the distance from the robot's position, with or
+without a camera. **The camera corrects it**, the way the FTC tech tip describes: when it sees a cluster
+whose name starts with our colour and whose roll is the right way up, it centres the turret on it
+using `bearing` and remembers how far out the odometry's angle was. The camera also tells which of the
+hive's two cells is up; when it cannot (the hive tips and the new raised cell faces away), the Back
+button swaps the target. The hood and the flywheel speed come from a table in the file (distance to
+the cell → hood, rpm), and the shot is held until the flywheel is at speed and the turret is on
+target. After an autonomous that used `BiobuzzMechanisms`, the TeleOp carries on from the position
+the autonomous ended at. With `AIM_WITH_ODOMETRY = false` it is camera only, as before: the turret
+sweeps until it finds the cell. In the sim the robot starts on that same spot (`robot.start_*` in
+`robot_config.json`); the hive positions in the Java file come from the sim's field model, not from
+a measured field.
 Everything that depends on how the robot is built (motor directions, servo end positions, turret
 travel, the shot table) is in one block of settings at the top, and a device that is not in the
 robot configuration is skipped and listed on the Driver Station instead of crashing.

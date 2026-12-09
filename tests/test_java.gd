@@ -29,6 +29,19 @@ func wait_for(cond: Callable, seconds: float) -> bool:
 		t += 0.1
 	return cond.call()
 
+## How far the robot went from `a` to `b`, as (forward, left) of the way it faced at `a`.
+func rel(a: Vector3, b: Vector3) -> Vector2:
+	var h := deg_to_rad(a.z)
+	var d := Vector2(b.x - a.x, b.y - a.y)
+	return Vector2(d.x * cos(h) + d.y * sin(h), -d.x * sin(h) + d.y * cos(h))
+
+## How far off our raised cell the simulated camera sees the turret pointing, in degrees (999 = not in view).
+func aim_error(cam) -> float:
+	for t in cam.tags:
+		if str(t["name"]).begins_with("RED") and absf(t["roll"]) < 90.0:
+			return float(t["tx"])
+	return 999.0
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -56,7 +69,7 @@ func _run() -> void:
 	ok = await wait_for(func(): return not bridge.connected, 25.0)
 	var p1: Vector3 = robot.get_pose_ftc()
 	check("autonomous finishes by itself", ok and bridge.phase == "done", "phase " + bridge.phase)
-	check("drove 24 in forward", absf((p1.x - p0.x) - 24.0) < 1.5 and absf(p1.y - p0.y) < 1.0, "moved %.1f, %.1f in" % [p1.x - p0.x, p1.y - p0.y])
+	check("drove 24 in forward", absf(rel(p0, p1).x - 24.0) < 1.5 and absf(rel(p0, p1).y) < 1.0, "moved %.1f forward, %.1f left" % [rel(p0, p1).x, rel(p0, p1).y])
 	check("turned 90 degrees left", absf(wrapf(p1.z - p0.z - 90.0, -180.0, 180.0)) < 3.0, "turned %.1f deg" % wrapf(p1.z - p0.z, -180.0, 180.0))
 	await steps(60)
 	check("motors are off after the OpMode ends", robot.get_speed() < 0.01 and absf(robot.omega) < 0.01)
@@ -75,8 +88,9 @@ func _run() -> void:
 	await steps(240)
 	p1 = robot.get_pose_ftc()
 	# The cell starts with 3 nectar (79.5 g); two pollen going in take it over 100 g and tip the hive.
-	check("it shoots every ball it started with, tips our hive with them, and does not drive", ok and robot.shots_fired == loaded0 and main.field.tips["red"] == 1 and p1.distance_to(p0) < 0.5,
-		"fired %d of %d, hive tips %d, moved %.2f in" % [robot.shots_fired, loaded0, main.field.tips["red"], p1.distance_to(p0)])
+	# (A ball that rolls back out of the tipped cell can be swallowed and shot again, so "at least".)
+	check("it shoots every ball it started with, tips our hive with them, and does not drive", ok and robot.shots_fired >= loaded0 and main.field.tips["red"] == 1 and p1.distance_to(p0) < 0.5,
+		"fired %d of %d, hive tips %d, moved %.2f in | %s" % [robot.shots_fired, loaded0, main.field.tips["red"], p1.distance_to(p0), bridge.telemetry.strip_edges().replace("\n", " | ")])
 	ok = await wait_for(func(): return robot.shooter_power == 0.0, 12.0)
 	check("then it switches the flywheel off and waits", ok and bridge.telemetry.contains("Finished shooting"), bridge.telemetry.strip_edges().replace("\n", " | "))
 	# The same autonomous with no camera in the configuration: it must still shoot, with the fixed values.
@@ -90,8 +104,9 @@ func _run() -> void:
 	ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 60.0)
 	main._start_pressed()
 	ok = await wait_for(func(): return robot.shots_fired >= loaded0, 20.0)
-	check("with no camera it still shoots, using the fixed turret, hood and speed", ok and bridge.telemetry.contains("none: shooting with the fixed values") and absf(robot.turret_from_home_deg()) < 2.0,
-		"fired %d, turret %.1f deg | %s" % [robot.shots_fired, robot.turret_from_home_deg(), bridge.telemetry.strip_edges().replace("\n", " | ")])
+	await steps(240)
+	check("with no camera it aims by the odometry from its starting spot, and still tips our hive", ok and bridge.telemetry.contains("none: aiming by the odometry") and main.field.tips["red"] == 1,
+		"fired %d, hive tips %d, turret %.1f deg | %s" % [robot.shots_fired, main.field.tips["red"], robot.turret_from_home_deg(), bridge.telemetry.strip_edges().replace("\n", " | ")])
 	cfg.data["camera"]["name"] = real_camera
 
 	# ---- TeleOp driven by (simulated) key presses ----
@@ -107,17 +122,17 @@ func _run() -> void:
 	await steps(120)
 	check("the OpMode's own speed control holds the flywheel at 1400 rpm", absf(robot.flywheel_rpm() - 1400.0) < 40.0, "%.0f rpm" % robot.flywheel_rpm())
 	key(KEY_W, true)
-	await steps(120)
+	await steps(50)   # not further: the hive frame's leg is in the way straight ahead of the starting spot
 	key(KEY_W, false)
 	await steps(60)
 	p1 = robot.get_pose_ftc()
-	check("left stick forward drives forward (left motors reversed in code)", p1.x - p0.x > 20.0 and absf(p1.y - p0.y) < 1.0 and absf(p1.z - p0.z) < 1.0, "moved %.1f, %.1f in, turned %.1f" % [p1.x - p0.x, p1.y - p0.y, p1.z - p0.z])
+	check("left stick forward drives forward (left motors reversed in code)", rel(p0, p1).x > 15.0 and absf(rel(p0, p1).y) < 1.0 and absf(p1.z - p0.z) < 1.0, "moved %.1f forward, %.1f left, turned %.1f" % [rel(p0, p1).x, rel(p0, p1).y, p1.z - p0.z])
 	key(KEY_D, true)
 	await steps(90)
 	key(KEY_D, false)
 	await steps(60)
 	var p2: Vector3 = robot.get_pose_ftc()
-	check("left stick right strafes right", p2.y - p1.y < -10.0 and absf(p2.x - p1.x) < 1.0, "moved %.1f, %.1f in" % [p2.x - p1.x, p2.y - p1.y])
+	check("left stick right strafes right", rel(p1, p2).y < -10.0 and absf(rel(p1, p2).x) < 1.0, "moved %.1f forward, %.1f left" % [rel(p1, p2).x, rel(p1, p2).y])
 	key(KEY_E, true)
 	await steps(40)
 	key(KEY_E, false)
@@ -128,7 +143,8 @@ func _run() -> void:
 	key(KEY_A, false)
 	await steps(60)
 	var after_turn: Vector3 = robot.get_pose_ftc()
-	check("field-centric: after turning the robot, stick left still goes to the driver's left", after_turn.y - turned.y > 8.0 and absf(after_turn.x - turned.x) < 3.0, "robot facing %.0f deg, moved %.1f, %.1f in" % [turned.z, after_turn.x - turned.x, after_turn.y - turned.y])
+	var went := rel(Vector3(turned.x, turned.y, p0.z), after_turn)   # as seen from where the robot faced at INIT
+	check("field-centric: after turning the robot, stick left still goes to the driver's left", went.y > 8.0 and absf(went.x) < 3.0, "robot turned %.0f deg, moved %.1f forward, %.1f left" % [turned.z - p0.z, went.x, went.y])
 	check("telemetry reaches the simulator", bridge.telemetry.contains("Heading") and bridge.telemetry.contains("Front left encoder"), bridge.telemetry.strip_edges().replace("\n", " | "))
 	# Out in the open, with no loose balls nearby: the next part is about the balls already on board,
 	# and a shot that bounces back off a wall would be swallowed and fired again.
@@ -164,6 +180,7 @@ func _run() -> void:
 	await steps(20)
 	key(KEY_T, false)
 	var cam = main.tag_camera
+	check("auto-aim does not sweep: the odometry sends the turret straight to the hive", bridge.telemetry.contains("Target cell : AUDIENCE") and bridge.telemetry.contains("On the field"), bridge.telemetry.strip_edges().replace("\n", " | "))
 	var locked := func():
 		for t in cam.tags:
 			if str(t["name"]).begins_with("RED") and absf(t["roll"]) < 90.0 and absf(t["tx"]) < 1.5:
@@ -172,7 +189,7 @@ func _run() -> void:
 	ok = await wait_for(locked, 20.0)
 	check("Java auto-aim centres the turret on our hive's raised cell", ok, cam.summary())
 	check("the cell it locked onto is the raised one", main.field.hive_of("red")["up_side"] == "bottom" and cam.tags.size() > 0 and str(cam.tags[0]["name"]) == "RED AUDIENCE", cam.summary())
-	check("camera data shows up in telemetry", bridge.telemetry.contains("Auto-aim : ON") and bridge.telemetry.contains("Camera : RED AUDIENCE"), bridge.telemetry.strip_edges().replace("\n", " | "))
+	check("camera data shows up in telemetry", bridge.telemetry.contains("Auto-aim : ON, by the camera") and bridge.telemetry.contains("Camera : RED AUDIENCE"), bridge.telemetry.strip_edges().replace("\n", " | "))
 	# With auto-aim on, the OpMode takes the hood and flywheel speed from its shot table.
 	await steps(120)
 	var fired0: int = robot.shots_fired
@@ -188,9 +205,61 @@ func _run() -> void:
 	await steps(5)
 	check("built-in TeleOp is active again", main.teleop.active)
 
+	# ---- TeleOp with NO camera: the odometry alone aims the turret, sets the hood and speed, and scores ----
+	main.reset_all()
+	await wait_for(func(): return not bridge.connected and not runner.is_running(), 5.0)
+	cfg.data["camera"]["name"] = "No Camera Here"
+	await steps(10)
+	runner.launch("Biobuzz TeleOp")
+	ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 60.0)
+	main._start_pressed()
+	ok = await wait_for(func(): return bridge.phase == "run", 5.0)
+	key(KEY_T, true)
+	await steps(20)
+	key(KEY_T, false)
+	await steps(240)
+	check("no camera, on the starting spot: the turret points at our raised cell", ok and bridge.telemetry.contains("Auto-aim : ON, by the odometry") and absf(aim_error(cam)) < 3.0,
+		"%.1f deg off | %s" % [aim_error(cam), bridge.telemetry.strip_edges().replace("\n", " | ")])
+	# Drive somewhere else with the sticks (strafe, then turn): the aim must follow.
+	key(KEY_A, true)
+	await steps(70)
+	key(KEY_A, false)
+	key(KEY_Q, true)
+	await steps(35)
+	key(KEY_Q, false)
+	await steps(300)
+	var here: Vector3 = robot.get_pose_ftc()
+	check("after driving and turning, the turret is still on the cell", absf(aim_error(cam)) < 3.0 and rel(p0, here).length() > 15.0 and absf(here.z - p0.z) > 20.0,
+		"%.1f deg off, robot now at %.1f, %.1f facing %.0f" % [aim_error(cam), here.x, here.y, here.z])
+	main.pollen.clear()
+	for i in 2:
+		robot.load_ball(i, "pollen")
+	var fired1: int = robot.shots_fired
+	var held1: int = robot.held_total()
+	key(KEY_SPACE, true)
+	await steps(240)
+	key(KEY_SPACE, false)
+	await steps(240)
+	# The cell starts with 3 nectar: two pollen going in tip the hive, so a tip proves both went in.
+	check("it shoots from there by the odometry alone, and the balls go in", robot.shots_fired - fired1 == held1 and (main.field.tips["red"] == 1 or main.field.cell_count("red", true) >= 2),
+		"fired %d of %d, hive tips %d, in cell %d | %s" % [robot.shots_fired - fired1, held1, main.field.tips["red"], main.field.cell_count("red", true), bridge.telemetry.strip_edges().replace("\n", " | ")])
+	# Back button: aim at the hive's other cell (the one that came up when the hive tipped).
+	var before_swap: float = robot.turret_from_home_deg()
+	key(KEY_G, true)
+	await steps(10)
+	key(KEY_G, false)
+	await steps(300)
+	check("Back button swaps to our hive's other cell and the turret follows", bridge.telemetry.contains("Target cell : SCORING") and absf(wrapf(robot.turret_from_home_deg() - before_swap, -180.0, 180.0)) > 5.0,
+		"turret %.1f -> %.1f deg | %s" % [before_swap, robot.turret_from_home_deg(), bridge.telemetry.strip_edges().replace("\n", " | ")])
+	cfg.data["camera"]["name"] = real_camera
+	main.reset_all()
+	await wait_for(func(): return not bridge.connected and not runner.is_running(), 5.0)
+
 	# ---- Chassis + Levers: the small OpMode with only the drive and the two lever servos ----
 	main.reset_all()
 	await steps(10)
+	robot.set_pose_ftc(-58, -48, 0)   # out in the open, with room to drive
+	await steps(5)
 	runner.launch("Chassis + Levers")
 	ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 60.0)
 	check("Chassis + Levers compiles, connects and waits in INIT", ok, runner.log_tail)
@@ -204,7 +273,7 @@ func _run() -> void:
 	key(KEY_W, false)
 	await steps(60)
 	p1 = robot.get_pose_ftc()
-	check("chassis: forward drives forward", p1.x - p0.x > 15.0 and absf(p1.y - p0.y) < 1.0, "moved %.1f, %.1f in" % [p1.x - p0.x, p1.y - p0.y])
+	check("chassis: forward drives forward", rel(p0, p1).x > 15.0 and absf(rel(p0, p1).y) < 1.0, "moved %.1f forward, %.1f left" % [rel(p0, p1).x, rel(p0, p1).y])
 	key(KEY_E, true)
 	await steps(40)
 	key(KEY_E, false)
@@ -216,19 +285,21 @@ func _run() -> void:
 	key(KEY_W, false)
 	await steps(60)
 	var p3: Vector3 = robot.get_pose_ftc()
-	check("field-centric: forward still goes away from the driver after the robot has turned", p3.x - p2.x > 15.0 and absf(p3.y - p2.y) < 3.0, "robot facing %.0f deg, moved %.1f, %.1f in" % [p3.z, p3.x - p2.x, p3.y - p2.y])
+	var went2 := rel(Vector3(p2.x, p2.y, p0.z), p3)
+	check("field-centric: forward still goes away from the driver after the robot has turned", went2.x > 15.0 and absf(went2.y) < 3.0, "robot turned %.0f deg, moved %.1f forward, %.1f left" % [p3.z - p0.z, went2.x, went2.y])
 	key(KEY_D, true)
 	await steps(60)
 	key(KEY_D, false)
 	await steps(60)
 	var p4: Vector3 = robot.get_pose_ftc()
-	check("field-centric: right still goes to the driver's right", p4.y - p3.y < -8.0 and absf(p4.x - p3.x) < 3.0, "moved %.1f, %.1f in" % [p4.x - p3.x, p4.y - p3.y])
+	var went3 := rel(Vector3(p3.x, p3.y, p0.z), p4)
+	check("field-centric: right still goes to the driver's right", went3.y < -8.0 and absf(went3.x) < 3.0, "moved %.1f forward, %.1f left" % [went3.x, went3.y])
 	# Odometry (goBILDA Pinpoint): position counted from where the robot stood at INIT, X forward, Y left.
 	var odo := RegEx.new()
 	odo.compile("Position : x (-?[0-9.]+) in  y (-?[0-9.]+) in  facing (-?[0-9.]+) deg")
 	var seen := odo.search(bridge.telemetry)
-	check("odometry shows how far the robot has gone since INIT", seen != null and absf(float(seen.get_string(1)) - (p4.x - p0.x)) < 0.5 and absf(float(seen.get_string(2)) - (p4.y - p0.y)) < 0.5 and absf(float(seen.get_string(3)) - p4.z) < 1.0,
-		"%s | robot really moved %.1f, %.1f in and faces %.1f" % [seen.get_string(0) if seen != null else bridge.telemetry.strip_edges().replace("\n", " | "), p4.x - p0.x, p4.y - p0.y, p4.z])
+	check("odometry shows how far the robot has gone since INIT", seen != null and absf(float(seen.get_string(1)) - rel(p0, p4).x) < 0.5 and absf(float(seen.get_string(2)) - rel(p0, p4).y) < 0.5 and absf(wrapf(float(seen.get_string(3)) - (p4.z - p0.z), -180.0, 180.0)) < 1.0,
+		"%s | robot really moved %.1f forward, %.1f left and turned %.1f" % [seen.get_string(0) if seen != null else bridge.telemetry.strip_edges().replace("\n", " | "), rel(p0, p4).x, rel(p0, p4).y, p4.z - p0.z])
 	key(KEY_1, true)
 	await steps(10)
 	key(KEY_1, false)

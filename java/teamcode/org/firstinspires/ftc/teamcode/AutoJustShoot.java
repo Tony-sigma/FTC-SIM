@@ -7,9 +7,9 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
  * AUTONOMOUS: just shoot. The robot does not drive. It spins the flywheel up, aims at our hive with the
  * camera, and shoots the balls it starts with. Then it switches the flywheel off and waits.
  *
- * Put the robot down where the camera can see our hive's raised cell. If the camera is missing, or has
- * not found the hive after a couple of seconds, it shoots anyway with the fixed turret, hood and speed
- * values at the top of BiobuzzMechanisms (BLIND_...), so set those for this starting spot.
+ * Put the robot down exactly on its starting spot: START_X_IN, START_Y_IN and START_HEADING_DEG in
+ * BiobuzzTeleOp (the same spot as the start of AutoPath). The turret is aimed from that position, so it
+ * shoots with or without the camera; when the camera does see our hive it corrects the aim.
  *
  * It uses the robot settings in BiobuzzTeleOp (directions, servo positions, shot table).
  */
@@ -21,6 +21,8 @@ public class AutoJustShoot extends LinearOpMode {
     @Override
     public void runOpMode() {
         BiobuzzMechanisms robot = new BiobuzzMechanisms(hardwareMap, telemetry);
+        // The robot does not drive, so it is on its starting spot the whole time.
+        robot.setPose(BiobuzzTeleOp.START_X_IN, BiobuzzTeleOp.START_Y_IN, Math.toRadians(BiobuzzTeleOp.START_HEADING_DEG));
         telemetry.addLine("Auto: Just Shoot. The robot will NOT drive.");
         telemetry.update();
 

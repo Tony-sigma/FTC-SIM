@@ -103,6 +103,7 @@ public class SimLink {
                     if (Json.bool(m.get("stop"))) stopRequested = true;
                     fill(gamepad1, Json.object(m.get("gamepad1")));
                     fill(gamepad2, Json.object(m.get("gamepad2")));
+                    stateSeen = true;
                     send();
                 }
                 synchronized (packetLock) { packets++; packetLock.notifyAll(); }
@@ -167,6 +168,23 @@ public class SimLink {
         try { out.write(b.toString()); out.flush(); } catch (IOException e) { connected = false; stopRequested = true; }
     }
 
+    private volatile boolean stateSeen = false;
+
+    /**
+     * Wait (at most two seconds) for the simulator's first report of where the robot is. An OpMode that
+     * zeroes its IMU or odometry in its very first lines would otherwise zero them on "0, 0, facing 0"
+     * instead of on where the robot really stands.
+     */
+    private void awaitState() {
+        if (stateSeen) return;
+        synchronized (packetLock) {
+            long deadline = System.currentTimeMillis() + 2000;
+            while (!stateSeen && connected && System.currentTimeMillis() < deadline) {
+                try { packetLock.wait(50); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+            }
+        }
+    }
+
     /** Block until the simulator has sent fresh data (or half a second passes). */
     public void waitForPacket() {
         synchronized (packetLock) {
@@ -186,7 +204,7 @@ public class SimLink {
     public boolean isConnected() { return connected; }
     public void requestStop() { stopRequested = true; }
     public double simTime() { return simTime; }
-    public double yawDeg() { return yawDeg; }
+    public double yawDeg() { awaitState(); return yawDeg; }
     public double yawRateDeg() { return yawRateDeg; }
     /** AprilTag clusters the camera sees, biggest first: {percent found, x, y, z, roll}; x/y/z in inches in the camera frame. */
     public List<double[]> cameraTags() { return camTags; }
@@ -196,7 +214,7 @@ public class SimLink {
     public String cameraName() { return cameraName; }
     public String pinpointName() { return pinpointName; }
     /** Where the robot really is on the field, for the simulated odometry computer: {x in, y in, heading deg}. */
-    public double[] pinpointPose() { return pinpointPose; }
+    public double[] pinpointPose() { awaitState(); return pinpointPose; }
     public long packetCount() { synchronized (packetLock) { return packets; } }
     public Set<String> motorNames() { return motorMaxTps.keySet(); }
     public List<String> servoNames() { return servoNames; }

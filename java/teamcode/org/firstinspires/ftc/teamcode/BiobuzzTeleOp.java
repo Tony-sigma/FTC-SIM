@@ -28,13 +28,18 @@ import java.util.List;
  *   Left stick   drive / strafe          Right stick   turn
  *   Left trigger intake (both sides)     Right trigger shoot (waits until the flywheel and the aim are ready)
  *   Right bumper spit balls back out     Left bumper   slow mode
- *   Right stick click  AUTO-AIM on/off: the camera keeps the turret on our hive's raised cell and sets
- *                      the hood and the flywheel speed from the distance
+ *   Right stick click  AUTO-AIM on/off: the turret is kept on our hive's raised cell and the hood and the
+ *                      flywheel speed are set from the distance. The ODOMETRY does the aiming (it knows
+ *                      where the robot is on the field); the camera corrects it whenever it sees the cell,
+ *                      and the robot still aims and shoots when the camera sees nothing or is missing.
+ *   Back button        aim at our hive's OTHER cell (press it when the hive has tipped and the camera
+ *                      has not noticed by itself)
  *   D-pad left/right   turret by hand (switches auto-aim off)
  *   D-pad up/down      hood by hand (only while auto-aim is off)
  *   Left stick click   NECTAR mode on/off (flywheel a little faster, for the heavier ball)
  *   A / B        front / back lever      Y  field-centric on/off     X  reset heading
  *   Second gamepad, D-pad up/down: flywheel speed for shots by hand (for building the shot table)
+ *   Second gamepad, Y: "the robot is standing on its starting spot right now" (sets the position again)
  *
  * Any device that is not in the active robot configuration is simply skipped and listed on the Driver
  * Station, so this also runs on a half-built robot.
@@ -144,6 +149,38 @@ public class BiobuzzTeleOp extends OpMode {
     static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
     static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = GoBildaPinpointDriver.EncoderDirection.FORWARD;
 
+    // ---- Aiming with the odometry ----
+    /**
+     * true  = the turret is aimed from the robot's position on the field (odometry), all the time. The
+     *         camera only corrects it. Needs the Pinpoint, and the robot standing on its starting spot at INIT.
+     * false = camera only, as before: with no cell in view the turret sweeps left and right looking for it.
+     */
+    static final boolean AIM_WITH_ODOMETRY = true;
+    /**
+     * Where the robot stands when INIT is pressed, in the SAME field coordinates as the Pedro Pathing
+     * paths: inches from the field corner on the audience's left, x to the right, y away from the
+     * audience. Heading 0 = facing +x, 90 = facing away from the audience. This is the start of AutoPath.
+     * (Straight after an autonomous, the TeleOp carries on from where the autonomous ended instead.)
+     */
+    static final double START_X_IN = 56.0, START_Y_IN = 8.0, START_HEADING_DEG = 90.0;
+    /**
+     * Where the hives are, in those coordinates. These come from the simulator's model of the field,
+     * NOT from a measured field: check them with a tape measure on a real one.
+     * Each hive is a seesaw across the middle of the field (y = 72) with a cell at each end: the
+     * AUDIENCE cell opens toward the audience, the SCORING cell toward the far wall.
+     */
+    static final double RED_HIVE_X_IN = 59.25, BLUE_HIVE_X_IN = 84.75, HIVE_Y_IN = 72.0;
+    /** How far the RAISED cell's opening is from the middle of its hive, along y. */
+    static final double CELL_FROM_HIVE_MIDDLE_IN = 13.2;
+    /** How far the raised cell's opening is ABOVE the camera lens (opening 59.1 in above the floor, lens 13.8). */
+    static final double CELL_ABOVE_CAMERA_IN = 45.3;
+    /** The turret's turning centre, measured from the middle of the robot: inches forward, inches to the left. */
+    static final double TURRET_FORWARD_IN = 0.0, TURRET_LEFT_IN = 0.0;
+    /** How far the camera lens is in front of the turret's turning centre. */
+    static final double CAMERA_AHEAD_OF_TURRET_IN = 6.2;
+    /** The most the camera may correct the odometry's aim, in degrees. A wild camera reading cannot do more harm than this. */
+    static final double MAX_AIM_CORRECTION_DEG = 20.0;
+
     // ---- Camera on the shooter ----
     static final String CAMERA_NAME = "Webcam 1";
     /** Picture size and format: use the ones that worked in "Test: Camera" (true = MJPEG, false = the normal YUY2). */
@@ -157,7 +194,8 @@ public class BiobuzzTeleOp extends OpMode {
     static final double LENS_FX = 380.0, LENS_FY = 380.0, LENS_CX = 320.0, LENS_CY = 240.0;
 
     /**
-     * THE SHOT TABLE: for a distance from the camera to the cell's opening (inches), how steep the hood
+     * THE SHOT TABLE: for a distance from the camera to the cell's opening (inches: the "Target cell"
+     * line on the Driver Station; without odometry, the camera's distance), how steep the hood
      * must be (0 = flattest, 1 = steepest) and how fast the flywheel must turn (rpm) for a POLLEN.
      * In between two rows the code blends them.
      *
@@ -194,6 +232,21 @@ public class BiobuzzTeleOp extends OpMode {
     private boolean speedBlind = false;
     private GoBildaPinpointDriver pinpoint;
     private double odoX, odoY, odoHeading, odoTime, speedInPerS;
+    // Where INIT was pressed, and where the robot is now, in field coordinates (see START_X_IN).
+    private double startX = START_X_IN, startY = START_Y_IN, startHeading = START_HEADING_DEG;
+    private double fieldX = START_X_IN, fieldY = START_Y_IN, fieldHeading = START_HEADING_DEG;
+    private String startFrom = "the START settings";
+    /** Which of our hive's two cells is aimed at: the one on the audience side, or the far one. */
+    private boolean targetAudience = startsWithAudienceCellUp();
+    /** What the camera has taught the odometry aim: degrees to add to the turret angle. */
+    private double aimCorrection = 0.0;
+    /** Where the turret servo has really got to (it has no sensor: this follows the commands at the servo's speed). */
+    private double turretReached = TURRET_CENTER;
+    private boolean lastBack, lastY2;
+
+    /** Left behind by an autonomous for the TeleOp that follows it: {x, y, heading in degrees, 1 = audience cell}, and when. */
+    static double[] poseFromAuto = null;
+    static long poseFromAutoAtMs = 0;
 
     private double turret = TURRET_CENTER, hood = 0.5, manualRpm = MANUAL_RPM;
     private boolean fieldCentric = true, autoAim = false, nectarMode = false;
@@ -252,6 +305,15 @@ public class BiobuzzTeleOp extends OpMode {
             pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
             pinpoint.setEncoderDirections(X_POD_DIRECTION, Y_POD_DIRECTION);
             pinpoint.resetPosAndIMU();
+            // Straight after an autonomous (within a minute), carry on from where it ended.
+            if (poseFromAuto != null && System.currentTimeMillis() - poseFromAutoAtMs < 60000) {
+                startX = poseFromAuto[0];
+                startY = poseFromAuto[1];
+                startHeading = poseFromAuto[2];
+                targetAudience = poseFromAuto[3] > 0.5;
+                startFrom = "where the autonomous ended";
+            }
+            poseFromAuto = null;
         }
 
         // The camera on the shooter, looking for the AprilTags under the hive cells.
@@ -271,6 +333,7 @@ public class BiobuzzTeleOp extends OpMode {
         }
 
         telemetry.addData("Status", "Ready. Press start.");
+        if (pinpoint != null) telemetry.addData("Robot must be standing at", "x %.1f  y %.1f  facing %.0f deg (%s)", startX, startY, startHeading, startFrom);
         if (!missing.isEmpty()) telemetry.addData("NOT in this configuration", missing);
     }
 
@@ -314,7 +377,29 @@ public class BiobuzzTeleOp extends OpMode {
             odoY = y;
             odoHeading = pose.getHeading(AngleUnit.DEGREES);
             odoTime = time;
+            // The Pinpoint counts from where INIT was pressed (forward, left). Turn that into field coordinates.
+            if (gamepad2.y && !lastY2) {
+                // "The robot is standing on its starting spot right now."
+                pinpoint.setPosition(new Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0));
+                startX = START_X_IN;
+                startY = START_Y_IN;
+                startHeading = START_HEADING_DEG;
+                startFrom = "set again with the second gamepad's Y";
+                odoX = 0.0;
+                odoY = 0.0;
+                odoHeading = 0.0;
+                aimCorrection = 0.0;
+            }
+            double turnedBy = Math.toRadians(startHeading);
+            fieldX = startX + odoX * Math.cos(turnedBy) - odoY * Math.sin(turnedBy);
+            fieldY = startY + odoX * Math.sin(turnedBy) + odoY * Math.cos(turnedBy);
+            fieldHeading = startHeading + odoHeading;
         }
+        lastY2 = gamepad2.y;
+        boolean poseKnown = AIM_WITH_ODOMETRY && pinpoint != null;
+        // Back button: aim at our hive's other cell (after a tip the camera has not seen).
+        if (gamepad1.back && !lastBack) { targetAudience = !targetAudience; aimCorrection = 0.0; }
+        lastBack = gamepad1.back;
 
         // ---- camera: find our raised cell ----
         // Each hive cell has a cluster of four AprilTags, and the SDK reports a cluster as one detection
@@ -330,7 +415,13 @@ public class BiobuzzTeleOp extends OpMode {
                     if (seesCell || !(d instanceof AprilTagClusterDetection)) continue;
                     AprilTagClusterDetection cluster = (AprilTagClusterDetection) d;
                     if (cluster.metadata == null || cluster.ftcPose == null) continue;
-                    if (!cluster.metadata.name.startsWith(OUR_ALLIANCE) || Math.abs(cluster.ftcPose.roll) >= 90) continue;
+                    if (!cluster.metadata.name.startsWith(OUR_ALLIANCE)) continue;
+                    // The camera can see which of our two cells is up. A cell seen upside down (roll past
+                    // 90) is the LOWERED one, so the raised one is the other: aim the odometry at that.
+                    boolean lowered = Math.abs(cluster.ftcPose.roll) >= 90;
+                    boolean raisedIsAudience = cluster.metadata.name.contains("AUDIENCE") != lowered;
+                    if (raisedIsAudience != targetAudience) { targetAudience = raisedIsAudience; aimCorrection = 0.0; }
+                    if (lowered) continue;
                     seesCell = true;
                     cellSeenAt = now;
                     cellName = cluster.metadata.name;
@@ -343,6 +434,8 @@ public class BiobuzzTeleOp extends OpMode {
         }
         // A picture older than half a second is no use for aiming.
         boolean cellKnown = seesCell && now - cellSeenAt < 0.5;
+        // What the odometry says about the shot: {turret angle left of straight ahead, distance camera to cell}.
+        double[] odoAim = aimFromPose(fieldX, fieldY, fieldHeading, targetAudience);
 
         // ---- turret ----
         if (gamepad1.right_stick_button && !lastRightStick) {
@@ -353,6 +446,7 @@ public class BiobuzzTeleOp extends OpMode {
         double maxStep = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * dt;   // furthest the servo can really get in one loop
         if (gamepad1.dpad_left) { turret += TURRET_LEFT_SIGN * maxStep; autoAim = false; }
         if (gamepad1.dpad_right) { turret -= TURRET_LEFT_SIGN * maxStep; autoAim = false; }
+        boolean odometryAim = false, noWayRound = false;
         if (autoAim) {
             if (cellKnown) {
                 // The camera rides on the turret, so the bearing is how many degrees the turret still has
@@ -362,7 +456,21 @@ public class BiobuzzTeleOp extends OpMode {
                     double limit = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * Math.min(0.2, now - lastFrameAt) * 1.5;
                     double step = TURRET_LEFT_SIGN * cellBearing / TURRET_TRAVEL_DEG * AIM_GAIN;
                     turret += Math.max(-limit, Math.min(limit, step));
+                    // While the camera has the cell nearly centred and the turret has settled, it shows how
+                    // far out the odometry's aim is. Remember that for when the camera loses the cell.
+                    if (poseKnown && Math.abs(cellBearing) <= 2.0 * AIM_TOLERANCE_DEG && Math.abs(turretReached - turret) * TURRET_TRAVEL_DEG < 2.0) {
+                        double seenAngle = (turret - TURRET_CENTER) / TURRET_LEFT_SIGN * TURRET_TRAVEL_DEG + cellBearing;
+                        double angleOff = clamp(wrapDegrees(seenAngle - odoAim[0]), MAX_AIM_CORRECTION_DEG);
+                        aimCorrection += 0.15 * (angleOff - aimCorrection);
+                    }
                 }
+            } else if (poseKnown) {
+                // No cell in view (or no camera): point the turret where the odometry says the cell is.
+                // The servo is sent straight there and gets there at its own speed.
+                odometryAim = true;
+                double wanted = turretPositionFor(odoAim[0] + aimCorrection, turret);
+                noWayRound = Double.isNaN(wanted);
+                if (!noWayRound) turret = wanted;
             } else if (now >= unwindUntil) {
                 // Nothing in view: sweep slowly from one end to the other until the cell shows up.
                 turret += sweepDirection * maxStep * 0.6;
@@ -383,6 +491,9 @@ public class BiobuzzTeleOp extends OpMode {
         boolean turretAtEnd = autoAim && cellKnown && (turret <= TURRET_MIN || turret >= TURRET_MAX) && Math.abs(cellBearing) > AIM_TOLERANCE_DEG;
         set(turretServo, turret);
         if (freshFrame) lastFrameAt = now;
+        // The servo follows the command at its own speed; keep track of where it has got to.
+        turretReached += Math.max(-maxStep, Math.min(maxStep, turret - turretReached));
+        boolean turretThere = Math.abs(turretReached - turret) * TURRET_TRAVEL_DEG <= AIM_TOLERANCE_DEG;
 
         // ---- hood and flywheel speed ----
         if (gamepad1.left_stick_button && !lastLeftStick) nectarMode = !nectarMode;
@@ -395,13 +506,19 @@ public class BiobuzzTeleOp extends OpMode {
 
         double targetRpm = manualRpm;
         String shotNote = "by hand";
-        if (autoAim && cellKnown) {
+        // The distance for the shot comes from the odometry whenever the robot's position is known, so
+        // it is always measured the same way (the camera only corrects the turret's angle). With no
+        // odometry it is the camera's.
+        double shotDistance = poseKnown ? odoAim[1] : cellDistance;
+        if (autoAim && (cellKnown || odometryAim)) {
             // From the table: the two rows around this distance, blended.
-            double[] shot = lookUpShot(cellDistance);
+            double[] shot = lookUpShot(shotDistance);
             hood = shot[0];
             targetRpm = shot[1];
-            shotNote = cellDistance < SHOT_TABLE[0][0] - 2.0 ? "TOO CLOSE - back away"
-                : cellDistance > SHOT_TABLE[SHOT_TABLE.length - 1][0] + 2.0 ? "TOO FAR - drive closer" : "from the table";
+            boolean wrongSide = targetAudience ? fieldY > cellPosition(true)[1] : fieldY < cellPosition(false)[1];
+            shotNote = poseKnown && wrongSide ? "WRONG SIDE of the hive for this cell"
+                : shotDistance < SHOT_TABLE[0][0] - 2.0 ? "TOO CLOSE - back away"
+                : shotDistance > SHOT_TABLE[SHOT_TABLE.length - 1][0] + 2.0 ? "TOO FAR - drive closer" : "from the table";
         } else if (!autoAim) {
             if (gamepad1.dpad_up) hood += 0.6 * dt;
             if (gamepad1.dpad_down) hood -= 0.6 * dt;
@@ -421,7 +538,8 @@ public class BiobuzzTeleOp extends OpMode {
         boolean shoot = gamepad1.right_trigger > 0.3;
         boolean intake = gamepad1.left_trigger > 0.3;
         boolean speedReady = !SHOOTER_HOLD_SPEED || speedBlind || Math.abs(actualRpm - targetRpm) <= SPEED_TOLERANCE * targetRpm;
-        boolean aimReady = !autoAim || (cellKnown && Math.abs(cellBearing) <= AIM_TOLERANCE_DEG);
+        // Aimed: the camera says so while it sees the cell; otherwise the turret has reached the odometry's angle.
+        boolean aimReady = !autoAim || (cellKnown ? Math.abs(cellBearing) <= AIM_TOLERANCE_DEG : odometryAim && !noWayRound && turretThere);
         boolean fire = shoot && speedReady && aimReady;
         // With a gate the feeders may run while it is shut (the balls wait at the neck). Without one, the
         // feeders are the only thing holding a ball back, so they wait for the shot to be ready.
@@ -441,7 +559,12 @@ public class BiobuzzTeleOp extends OpMode {
         // ---- Driver Station ----
         telemetry.addData("Drive", fieldCentric && imu != null ? "field-centric" : "robot-centric");
         telemetry.addData("Heading", "%.1f deg", Math.toDegrees(heading));
-        telemetry.addData("Auto-aim", autoAim ? "ON" : "off");
+        telemetry.addData("Auto-aim", !autoAim ? "off" : cellKnown ? "ON, by the camera" : odometryAim ? "ON, by the odometry" : "ON, searching");
+        if (poseKnown) {
+            telemetry.addData("Target cell", "%s side, %.1f in away  (Back button = the other cell)", targetAudience ? "AUDIENCE" : "SCORING", shotDistance);
+            telemetry.addData("Camera's correction to the aim", "%.1f deg", aimCorrection);
+        }
+        if (noWayRound) telemetry.addData("TURRET CANNOT REACH", "turn the robot towards the hive");
         if (cellKnown) telemetry.addData("Camera", "%s  bearing %.1f  distance %.1f in  %d%% seen", cellName, cellBearing, cellDistance, cellPercent);
         else telemetry.addData("Camera", aprilTag == null ? "no camera" : "no scorable cell in view");
         telemetry.addData("Turret / hood", "%.3f / %.2f", turret, hood);
@@ -451,6 +574,7 @@ public class BiobuzzTeleOp extends OpMode {
         telemetry.addData("Shot", fire ? "FIRING" : !shoot ? (speedReady && aimReady ? "ready" : "not ready") : !speedReady ? "waiting for the flywheel" : "waiting for the aim");
         if (pinpoint != null) {
             telemetry.addData("Position", "x %.1f in  y %.1f in  facing %.1f deg", odoX, odoY, odoHeading);
+            telemetry.addData("On the field", "x %.1f  y %.1f  facing %.0f deg (started from %s)", fieldX, fieldY, wrapDegrees(fieldHeading), startFrom);
             telemetry.addData("Speed", "%.1f in/s  (odometry %s)", speedInPerS, pinpoint.getDeviceStatus());
         }
         if (frontLeft != null) telemetry.addData("Front left encoder", frontLeft.getCurrentPosition());
@@ -482,6 +606,58 @@ public class BiobuzzTeleOp extends OpMode {
         // Only add up the shortfall once the speed is close, so spinning up from rest does not overshoot.
         if (Math.abs(shortfall) < 0.03) speedSum = Math.max(-0.15, Math.min(0.15, speedSum + shortfall * dt));
         return Math.max(0.0, Math.min(1.0, base + SHOOTER_KP * shortfall + SHOOTER_KI * speedSum));
+    }
+
+    /** At the start of a match one cell of each hive is up: the audience-side one for red, the far one for blue. */
+    static boolean startsWithAudienceCellUp() {
+        return OUR_ALLIANCE.equals("RED");
+    }
+
+    /** Where the opening of one of OUR hive's cells is on the field when that cell is the raised one: {x, y}. */
+    static double[] cellPosition(boolean audienceCell) {
+        double x = OUR_ALLIANCE.equals("RED") ? RED_HIVE_X_IN : BLUE_HIVE_X_IN;
+        return new double[]{x, HIVE_Y_IN + (audienceCell ? -CELL_FROM_HIVE_MIDDLE_IN : CELL_FROM_HIVE_MIDDLE_IN)};
+    }
+
+    /**
+     * The shot as the odometry sees it, for a robot at x, y (inches) facing headingDeg on the field:
+     * {how many degrees LEFT of straight ahead the turret must point, distance from the camera to the cell's opening}.
+     */
+    static double[] aimFromPose(double x, double y, double headingDeg, boolean audienceCell) {
+        double heading = Math.toRadians(headingDeg);
+        // The turret's turning centre on the field.
+        double turretX = x + TURRET_FORWARD_IN * Math.cos(heading) - TURRET_LEFT_IN * Math.sin(heading);
+        double turretY = y + TURRET_FORWARD_IN * Math.sin(heading) + TURRET_LEFT_IN * Math.cos(heading);
+        double[] cell = cellPosition(audienceCell);
+        double dx = cell[0] - turretX, dy = cell[1] - turretY;
+        double angle = wrapDegrees(Math.toDegrees(Math.atan2(dy, dx)) - headingDeg);
+        double flat = Math.hypot(dx, dy) - CAMERA_AHEAD_OF_TURRET_IN;   // along the floor, from the lens
+        return new double[]{angle, Math.hypot(flat, CELL_ABOVE_CAMERA_IN)};
+    }
+
+    /**
+     * The servo position that points the turret `angleDeg` left of straight ahead. A turret with more than
+     * a full turn of travel can often get there two ways: this picks the one nearest to where it is now,
+     * so it does not swing all the way round for nothing. NaN when the turret cannot point there at all.
+     */
+    static double turretPositionFor(double angleDeg, double current) {
+        double best = Double.NaN;
+        for (int turns = -1; turns <= 1; turns++) {
+            double position = TURRET_CENTER + TURRET_LEFT_SIGN * (wrapDegrees(angleDeg) + 360.0 * turns) / TURRET_TRAVEL_DEG;
+            if (position < TURRET_MIN || position > TURRET_MAX) continue;
+            if (Double.isNaN(best) || Math.abs(position - current) < Math.abs(best - current)) best = position;
+        }
+        return best;
+    }
+
+    /** An angle brought into -180..180 degrees. */
+    static double wrapDegrees(double degrees) {
+        double d = degrees % 360.0;
+        return d > 180.0 ? d - 360.0 : d <= -180.0 ? d + 360.0 : d;
+    }
+
+    static double clamp(double value, double limit) {
+        return Math.max(-limit, Math.min(limit, value));
     }
 
     /** Hood (0..1) and flywheel rpm for a distance, blended between the two nearest rows of the table. */

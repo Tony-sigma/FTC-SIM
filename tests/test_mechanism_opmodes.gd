@@ -59,6 +59,13 @@ func _run() -> void:
 	await steps(5)
 	var robot = main.robot
 	var bridge = main.bridge
+	# These checks were written for a robot that starts out in the open, facing +x.
+	var cfg0 = root.get_node("Config")
+	cfg0.data["robot"]["start_x_in"] = -58.0
+	cfg0.data["robot"]["start_y_in"] = -48.0
+	cfg0.data["robot"]["start_heading_deg"] = 0.0
+	robot.reset_pose()
+	await steps(2)
 
 	check("drive motor test starts", await start("Test: Drive Motors"))
 	key(KEY_3, true)   # X on the gamepad
