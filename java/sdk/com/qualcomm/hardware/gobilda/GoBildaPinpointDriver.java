@@ -77,8 +77,13 @@ public class GoBildaPinpointDriver {
     public double getPosX(DistanceUnit unit) { return unit.fromInches(x); }
     public double getPosY(DistanceUnit unit) { return unit.fromInches(y); }
     public double getHeading(AngleUnit unit) { return unit.fromDegrees(heading); }
+    public double getHeading(org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit unit) { return unit.fromDegrees(heading); }
     public double getVelX(DistanceUnit unit) { return unit.fromInches(velX); }
     public double getVelY(DistanceUnit unit) { return unit.fromInches(velY); }
+    /** How fast the robot is turning, counter-clockwise positive. */
+    public double getHeadingVelocity(org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit unit) { return unit.fromDegrees(velHeading); }
+    public int getEncoderX() { return 0; }
+    public int getEncoderY() { return 0; }
     public double getXOffset(DistanceUnit unit) { return unit.fromMm(xOffsetMm); }
     public double getYOffset(DistanceUnit unit) { return unit.fromMm(yOffsetMm); }
 }

@@ -11,4 +11,6 @@ public interface DcMotor extends DcMotorSimple {
     int getCurrentPosition();
     void setMode(RunMode mode);
     RunMode getMode();
+    default com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType getMotorType() { return new com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType(); }
+    default void setMotorType(com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType type) { }
 }

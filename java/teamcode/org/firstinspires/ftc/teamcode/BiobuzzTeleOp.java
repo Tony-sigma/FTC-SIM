@@ -119,8 +119,8 @@ public class BiobuzzTeleOp extends OpMode {
     static final double TURRET_TRAVEL_DEG = 385.7;
     /** +1 if a bigger servo position turns the turret LEFT (counter-clockwise seen from above), -1 if it turns it right. */
     static final double TURRET_LEFT_SIGN = 1.0;
-    /** How fast the turret can really turn. Torque servo about 50 deg/s, Speed servo about 115. The aim never asks for more. */
-    static final double TURRET_SPEED_DEG_PER_S = 50.0;
+    /** How fast the turret can really turn. The robot has the Speed servo: about 105 deg/s with no load, so 90 leaves a margin (a Torque servo would be about 45). NOT measured on the robot. */
+    static final double TURRET_SPEED_DEG_PER_S = 90.0;
     /** Share of the aiming error corrected on each new camera frame. Lower it if the turret wobbles around the target. */
     static final double AIM_GAIN = 0.35;
     /** Shoot only while the camera says the turret is within this many degrees of the cell. */

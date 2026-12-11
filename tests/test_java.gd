@@ -104,7 +104,7 @@ func _run() -> void:
 	ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 60.0)
 	main._start_pressed()
 	ok = await wait_for(func(): return robot.shots_fired >= loaded0, 20.0)
-	await steps(240)
+	await wait_for(func(): return main.field.tips["red"] == 1, 6.0)   # the hive takes a moment to go over
 	check("with no camera it aims by the odometry from its starting spot, and still tips our hive", ok and bridge.telemetry.contains("none: aiming by the odometry") and main.field.tips["red"] == 1,
 		"fired %d, hive tips %d, turret %.1f deg | %s" % [robot.shots_fired, main.field.tips["red"], robot.turret_from_home_deg(), bridge.telemetry.strip_edges().replace("\n", " | ")])
 	cfg.data["camera"]["name"] = real_camera

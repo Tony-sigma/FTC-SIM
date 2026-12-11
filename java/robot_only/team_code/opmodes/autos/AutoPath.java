@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.autos;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
@@ -49,6 +50,13 @@ public class AutoPath extends RedAutoOpMode {
      * (Constants.Field.getShootTarget is NOT used here: from these spots it returns the other cell.)
      */
     static final Vector2D LATER_TARGET = Constants.Field.redHiveScoring;
+    /**
+     * If the robot has moved less than STUCK_INCHES and turned less than STUCK_DEGREES for STUCK_SECONDS
+     * while following a path, it is pushing against something (a flower, a wall, another robot): give the
+     * path up and carry on with the next step. Without this the autonomous would wait there for ever.
+     * (In the simulator the ends of paths 1 and 5 are several inches inside a flower, so this is needed.)
+     */
+    static final double STUCK_SECONDS = 0.6, STUCK_INCHES = 0.4, STUCK_DEGREES = 2.0;
     // -------------------------------------------
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
@@ -111,28 +119,58 @@ public class AutoPath extends RedAutoOpMode {
             instant(() -> mech.setTarget(LATER_TARGET)),
 
             instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // front kicker down as path 1 starts
-            follow(robot.drivetrain, path1()),
+            drive(path1()),
             mech.intakeFor(INTAKE_1_MS),                                   // end of path 1
 
-            follow(robot.drivetrain, path2()),
+            drive(path2()),
 
             instant(() -> mech.setKicker(Intake.KickerPos.DOWN_BACK)),    // as path 3 starts: front up, back down
-            follow(robot.drivetrain, path3()),
+            drive(path3()),
 
             instant(() -> mech.prepareToShoot()),                          // spin up and aim during path 4
-            follow(robot.drivetrain, path4()),
+            drive(path4()),
             mech.shoot(),                                                  // end of path 4
 
-            follow(robot.drivetrain, path5()),
+            drive(path5()),
             mech.intakeFor(INTAKE_2_MS),                                   // end of path 5
 
             instant(() -> mech.prepareToShoot()),                          // spin up and aim during path 6
-            follow(robot.drivetrain, path6()),
+            drive(path6()),
             mech.shoot(),                                                  // end of path 6
 
             instant(() -> mech.setKicker(Intake.KickerPos.IDLE)),         // both kickers up as path 7 starts
-            follow(robot.drivetrain, path7())
+            drive(path7())
         );
+    }
+
+    /** Follow a path until its end, or until the robot is stuck against something. */
+    private Command drive(Path path) {
+        return race(follow(robot.drivetrain, path), stuck());
+    }
+
+    private double stuckSince, stuckX, stuckY, stuckHeading;
+
+    /** Done once the robot has stood (nearly) still for STUCK_SECONDS. */
+    private Command stuck() {
+        return Command.build()
+            .setStart(() -> {
+                stuckSince = getRuntime();
+                stuckX = robot.drivetrain.pose().x();
+                stuckY = robot.drivetrain.pose().y();
+                stuckHeading = robot.drivetrain.pose().heading();
+            })
+            .setDone(() -> {
+                Pose now = robot.drivetrain.pose();
+                double turned = Math.toDegrees(Math.atan2(Math.sin(now.heading() - stuckHeading), Math.cos(now.heading() - stuckHeading)));
+                if (Math.hypot(now.x() - stuckX, now.y() - stuckY) > STUCK_INCHES || Math.abs(turned) > STUCK_DEGREES) {
+                    // Still moving: measure again from here.
+                    stuckSince = getRuntime();
+                    stuckX = now.x();
+                    stuckY = now.y();
+                    stuckHeading = now.heading();
+                }
+                return getRuntime() - stuckSince > STUCK_SECONDS;
+            });
     }
 
     public Path path1() {

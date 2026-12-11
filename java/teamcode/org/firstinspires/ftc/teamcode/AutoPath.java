@@ -13,13 +13,14 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
+import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 /**
  * AUTONOMOUS with Pedro Pathing: drive the seven paths, working the levers, the intakes and the shooter
- * on the way. Needs Pedro Pathing 3 and Ivy in the project (Android Studio), plus the team's Constants
- * class. It cannot run in the simulator, which has no Pedro Pathing.
+ * on the way. Needs Pedro Pathing 3 and Ivy in the project (Android Studio), plus a Constants class with
+ * the follower's set-up. The simulator ships both libraries (java/libs), so this also runs there.
  *
  * What happens, in order:
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
@@ -53,6 +54,12 @@ public class AutoPath extends LinearOpMode {
     static final boolean PRELOAD_TIPS_THE_HIVE = true;
     /** How long to run the intakes at the end of path 1 and of path 5, in milliseconds. */
     static final double INTAKE_1_MS = 2500, INTAKE_2_MS = 2000;
+    /**
+     * If the robot has moved less than STUCK_INCHES and turned less than STUCK_DEGREES for STUCK_SECONDS
+     * while following a path, it is pushing against something (a flower, a wall, another robot): give the
+     * path up and carry on with the next step. Without this the autonomous would wait there for ever.
+     */
+    static final double STUCK_SECONDS = 0.6, STUCK_INCHES = 0.4, STUCK_DEGREES = 2.0;
 
     private Follower follower;
     private BiobuzzMechanisms robot;
@@ -76,34 +83,64 @@ public class AutoPath extends LinearOpMode {
             instant(() -> { if (SHOOT_PRELOAD_FIRST && PRELOAD_TIPS_THE_HIVE) robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp()); }),
 
             instant(() -> robot.setFrontLever(true)),            // front lever down as path 1 starts
-            follow(follower, path1()),
+            drive(path1()),
             intakeFor(INTAKE_1_MS),                               // end of path 1
 
-            follow(follower, path2()),
+            drive(path2()),
 
             instant(() -> {                                       // as path 3 starts: front up, back down
                 robot.setFrontLever(false);
                 robot.setBackLever(true);
             }),
-            follow(follower, path3()),
+            drive(path3()),
 
             instant(() -> robot.prepareToShoot()),                // flywheel and aim get ready during path 4
-            follow(follower, path4()),
+            drive(path4()),
             shoot(),                                              // end of path 4
 
-            follow(follower, path5()),
+            drive(path5()),
             intakeFor(INTAKE_2_MS),                               // end of path 5
 
             instant(() -> robot.prepareToShoot()),
-            follow(follower, path6()),
+            drive(path6()),
             shoot(),                                              // end of path 6
 
             instant(() -> {                                       // as path 7 starts: both levers up, as at the start
                 robot.setFrontLever(false);
                 robot.setBackLever(false);
             }),
-            follow(follower, path7())
+            drive(path7())
         );
+    }
+
+    /** Follow a path until its end, or until the robot is stuck against something. */
+    private Command drive(Path path) {
+        return race(follow(follower, path), stuck());
+    }
+
+    private double stuckSince, stuckX, stuckY, stuckHeading;
+
+    /** Done once the robot has stood (nearly) still for STUCK_SECONDS. */
+    private Command stuck() {
+        return Command.build()
+            .setStart(() -> {
+                stuckSince = getRuntime();
+                stuckX = follower.pose().x();
+                stuckY = follower.pose().y();
+                stuckHeading = follower.pose().heading();
+            })
+            .setDone(() -> {
+                Pose now = follower.pose();
+                double turned = Math.toDegrees(Math.atan2(Math.sin(now.heading() - stuckHeading), Math.cos(now.heading() - stuckHeading)));
+                if (Math.hypot(now.x() - stuckX, now.y() - stuckY) > STUCK_INCHES || Math.abs(turned) > STUCK_DEGREES) {
+                    // Still moving: measure again from here.
+                    stuckSince = getRuntime();
+                    stuckX = now.x();
+                    stuckY = now.y();
+                    stuckHeading = now.heading();
+                }
+                return getRuntime() - stuckSince > STUCK_SECONDS;
+            });
     }
 
     /** Intakes on for a while, then off. The robot stays where the last path ended. */

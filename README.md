@@ -139,10 +139,14 @@ the screen shows a ready-made row for the shot table, so it is the tool for buil
 for an autonomous: levers, intakes, gate, flywheel, hood, turret and camera. It reads the robot's
 settings from `BiobuzzTeleOp`, so they live in one place. `AutoJustShoot` ("Auto: Just Shoot") uses
 it to shoot the starting balls without driving, aiming from the starting spot (so it works with no
-camera). `java/robot_only/AutoPath.java` is the team's Pedro Pathing autonomous
-with the lever, intake and shoot steps added. It needs Pedro Pathing 3 and Ivy, so it lives outside
-the folder the sim compiles and cannot run in the sim; it has been compiled against the Pedro and Ivy
-sources, and its step order checked on the real Ivy scheduler.
+camera). `AutoPath` is the team's seven-path Pedro Pathing autonomous
+with the lever, intake and shoot steps added, and it runs in the sim: `java/libs` holds the Pedro
+Pathing and Ivy sources (BSD 3-Clause, their licence files are beside them), which `RunSim.java`
+compiles after the stand-in SDK, and `Constants.java` sets the follower up with the team's tuning
+numbers from the real robot. Each path is given up when the robot has stood still for 0.6 s, because
+in the sim the ends of paths 1 and 5 are several inches inside a flower and the robot would push
+against it for ever. `java/robot_only/team_code` holds the same autonomous written for the team's own
+repository (its `Robot`, `Turret` and `Intake` classes); that one is only compile-checked.
 
 `BiobuzzTeleOp` is the full OpMode meant for the real robot. Right-stick click (T on the keyboard)
 switches auto-aim on. **The odometry does the aiming**: the code knows where the robot started

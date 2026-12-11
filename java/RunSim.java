@@ -8,8 +8,9 @@ import java.util.stream.*;
 import javax.tools.*;
 
 /**
- * Compiles the simulator's stand-in FTC SDK plus your TeamCode, then runs one OpMode against the
- * simulator. Needs a JDK 11 or newer; nothing else to install.
+ * Compiles the simulator's stand-in FTC SDK, the libraries in the libs folder (Pedro Pathing and Ivy)
+ * and your TeamCode, then runs one OpMode against the simulator. Needs a JDK 11 or newer; nothing
+ * else to install.
  *
  *   java RunSim.java --list                      show the OpModes it can find
  *   java RunSim.java "My TeleOp"                 run one (by its annotation name or class name)
@@ -48,6 +49,10 @@ public class RunSim {
         Files.createDirectories(build);
         System.out.println("COMPILING");
         if (!compile(javac, sources(homeDir.resolve("sdk")), build, null)) fail("ERROR: the simulator SDK itself did not compile.");
+        // Libraries shipped with the simulator as source (Pedro Pathing and Ivy): compiled after the SDK,
+        // before your code. If they are missing, only the OpModes that use them are left out.
+        Path libs = homeDir.resolve("libs");
+        if (Files.isDirectory(libs) && !compile(javac, sources(libs), build, null)) System.out.println("WARNING: the libraries in " + libs + " did not compile; OpModes that use them will be left out.");
         List<Path> files = sources(codeDir);
         int excluded = 0;
         for (int pass = 0; pass < 12 && !files.isEmpty(); pass++) {
