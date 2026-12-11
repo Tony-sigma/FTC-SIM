@@ -123,6 +123,8 @@ public class BiobuzzTeleOp extends OpMode {
     static final double TURRET_SPEED_DEG_PER_S = 90.0;
     /** Share of the aiming error corrected on each new camera frame. Lower it if the turret wobbles around the target. */
     static final double AIM_GAIN = 0.35;
+    /** A cell whose roll is within this many degrees of 90 is seen edge-on: the camera's sighting of it is not used. */
+    static final double ROLL_UNSURE_DEG = 30.0;
     /** Shoot only while the camera says the turret is within this many degrees of the cell. */
     static final double AIM_TOLERANCE_DEG = 3.0;
 
@@ -418,7 +420,11 @@ public class BiobuzzTeleOp extends OpMode {
                     if (!cluster.metadata.name.startsWith(OUR_ALLIANCE)) continue;
                     // The camera can see which of our two cells is up. A cell seen upside down (roll past
                     // 90) is the LOWERED one, so the raised one is the other: aim the odometry at that.
-                    boolean lowered = Math.abs(cluster.ftcPose.roll) >= 90;
+                    // Seen from beside the hive a cell is edge-on (roll near 90 either way) and the camera
+                    // cannot tell: such a sighting is ignored.
+                    double tilt = Math.abs(cluster.ftcPose.roll);
+                    if (tilt > 90.0 - ROLL_UNSURE_DEG && tilt < 90.0 + ROLL_UNSURE_DEG) continue;
+                    boolean lowered = tilt >= 90;
                     boolean raisedIsAudience = cluster.metadata.name.contains("AUDIENCE") != lowered;
                     if (raisedIsAudience != targetAudience) { targetAudience = raisedIsAudience; aimCorrection = 0.0; }
                     if (lowered) continue;

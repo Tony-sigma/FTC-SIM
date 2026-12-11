@@ -36,6 +36,8 @@ public class BiobuzzMechanisms {
     // ---------------- settings for autonomous only ----------------
     /** How long the feeders push balls into a ready flywheel for one "shoot". About enough for four balls. */
     static final double SHOOT_FEED_SECONDS = 3.0;
+    /** A "shoot" asked for on the wrong side of the hive (the raised cell opens the other way) is dropped after this long, before any ball is fed. */
+    static final double WRONG_SIDE_SECONDS = 0.8;
     /** Give up on a "shoot" after this long, ready or not, so the autonomous never gets stuck. */
     static final double SHOOT_GIVE_UP_SECONDS = 7.0;
     /** Only when setPose is NOT used: if the camera has not found our hive this long after "shoot" was asked for, shoot with the fixed values below. */
@@ -63,6 +65,7 @@ public class BiobuzzMechanisms {
     private boolean seesCell = false;
     private double cellBearing = 0.0, cellDistance = 0.0, cellSeenAt = -10.0;
     private int shotsAsked = 0;
+    private double wrongSideFor = 0.0;
     // Aiming from the robot's position on the field (see BiobuzzTeleOp, "Aiming with the odometry").
     private boolean poseGiven = false, targetAudience = startsWithAudienceCellUp();
     private double fieldX, fieldY, fieldHeading, aimCorrection = 0.0, turretReached = TURRET_CENTER;
@@ -153,13 +156,23 @@ public class BiobuzzMechanisms {
         shooting = true;
         shootAskedAt = lastTime < 0 ? 0.0 : lastTime;
         fedFor = 0.0;
+        wrongSideFor = 0.0;
         sawCellThisShot = false;
         shotsAsked++;
     }
 
-    /** True once the feeders have pushed balls into a ready flywheel for long enough, or it has taken too long. */
+    /**
+     * True once the feeders have pushed balls into a ready flywheel for long enough, or it has taken too
+     * long, or the shot is impossible from here (the robot is on the wrong side of the hive for the cell
+     * that is up: the balls stay on board for a later shot).
+     */
     public boolean shootingDone() {
-        return !shooting || fedFor >= SHOOT_FEED_SECONDS || lastTime - shootAskedAt >= SHOOT_GIVE_UP_SECONDS;
+        return !shooting || fedFor >= SHOOT_FEED_SECONDS || lastTime - shootAskedAt >= SHOOT_GIVE_UP_SECONDS || wrongSideFor >= WRONG_SIDE_SECONDS;
+    }
+
+    /** True while the robot is on the wrong side of the hive for the cell it is aiming at: that cell opens away from it. */
+    public boolean onWrongSide() {
+        return poseGiven && (targetAudience ? fieldY > cellPosition(true)[1] : fieldY < cellPosition(false)[1]);
     }
 
     public void stopShooting() { shooting = false; }
@@ -201,7 +214,10 @@ public class BiobuzzMechanisms {
                     if (cluster.metadata == null || cluster.ftcPose == null) continue;
                     if (!cluster.metadata.name.startsWith(OUR_ALLIANCE)) continue;
                     // A cell seen upside down is the lowered one, so the raised one is the other: aim at that.
-                    boolean lowered = Math.abs(cluster.ftcPose.roll) >= 90;
+                    // Edge-on (seen from beside the hive) the camera cannot tell: such a sighting is ignored.
+                    double tilt = Math.abs(cluster.ftcPose.roll);
+                    if (tilt > 90.0 - ROLL_UNSURE_DEG && tilt < 90.0 + ROLL_UNSURE_DEG) continue;
+                    boolean lowered = tilt >= 90;
                     boolean raisedIsAudience = cluster.metadata.name.contains("AUDIENCE") != lowered;
                     if (raisedIsAudience != targetAudience) setTargetCell(raisedIsAudience);
                     if (lowered) continue;
@@ -288,7 +304,10 @@ public class BiobuzzMechanisms {
         // ---- feeders and gate ----
         boolean speedReady = flywheelOn && (!SHOOTER_HOLD_SPEED || speedBlind || Math.abs(actualRpm - targetRpm) <= SPEED_TOLERANCE * targetRpm);
         boolean aimReady = blind || (cellKnown ? Math.abs(cellBearing) <= AIM_TOLERANCE_DEG : odometryAim && !noWayRound && turretThere);
-        boolean fire = shooting && speedReady && aimReady;
+        // On the wrong side of the hive nothing can go in: hold the balls (and say so to shootingDone()).
+        boolean wrongSide = onWrongSide();
+        wrongSideFor = shooting && wrongSide && fedFor == 0.0 ? wrongSideFor + dt : 0.0;
+        boolean fire = shooting && speedReady && aimReady && !wrongSide;
         if (fire) fedFor += dt;
         double feed = (intakeOn || fire || (shooting && gateServo != null)) ? 1.0 : 0.0;
         set(gateServo, fire ? GATE_OPEN : GATE_CLOSED);   // the gate first, then the feeders
@@ -306,6 +325,7 @@ public class BiobuzzMechanisms {
         if (poseGiven) {
             telemetry.addData("Aim", "%s, at the %s cell, %.1f in away", cellKnown ? "by the camera" : "by the odometry", targetAudience ? "AUDIENCE" : "SCORING", shotDistance);
             if (noWayRound) telemetry.addData("TURRET CANNOT REACH", "the hive from this heading");
+            if (wrongSide) telemetry.addData("WRONG SIDE", "of the hive for this cell: not shooting");
         }
         if (aprilTag == null) telemetry.addData("Camera", poseGiven ? "none: aiming by the odometry" : "none: shooting with the fixed values");
         else if (cellKnown) telemetry.addData("Camera", "our cell: bearing %.1f  distance %.1f in", cellBearing, cellDistance);

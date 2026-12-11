@@ -1,7 +1,7 @@
 extends SceneTree
 ## The team's seven-path autonomous (Pedro Pathing + Ivy), run for real against the sim:
 ##   godot --headless -s tests/test_autopath.gd
-## Pedro Pathing reads the wall clock, and the sim's physics run in real time, so this takes 25 s.
+## Pedro Pathing reads the wall clock, and the sim's physics run in real time, so this takes 30 s.
 
 var fails := 0
 
@@ -46,6 +46,7 @@ func _run() -> void:
 	var p0: Vector2 = at.call()
 	var loaded: int = robot.held_total()
 	main._start_pressed()
+	var started_ms: int = Time.get_ticks_msec()
 
 	# The balls it starts with, shot from the starting spot: two of them tip the hive over.
 	ok = await wait_for(func(): return field.tips["red"] == 1, 8.0)
@@ -63,18 +64,20 @@ func _run() -> void:
 	var collected: int = robot.held_total()
 	check("it collects pollen from the flower", collected >= 2, "holding %d" % collected)
 
-	# Paths 2 to 4: across to the far side, levers swapped on the way, then the second shots.
-	ok = await wait_for(func(): return robot.lever_back_deg > 130.0 and robot.lever_front_deg < 20.0, 5.0)
-	check("path 3: front lever up, back lever down", ok, "front %.0f back %.0f" % [robot.lever_front_deg, robot.lever_back_deg])
+	# Path 2, and the second shots straight after it, still on the audience side.
 	var fired_before: int = robot.shots_fired
-	ok = await wait_for(func(): return at.call().distance_to(Vector2(47.5, 120.3)) < 4.0, 8.0)
-	check("path 4: arrives at the second shooting spot", ok, "at %.1f, %.1f" % [at.call().x, at.call().y])
-	ok = await wait_for(func(): return robot.held_total() == 0, 6.0)
-	await steps(180)
-	# (Whether they go in is not checked: this spot is closer to the hive than the shot table reaches,
-	# and the hood cannot go any steeper, so from here the shots are hit and miss.)
-	check("there it shoots what it collected, with the turret turned to the hive's other cell", ok and robot.shots_fired - fired_before >= collected and absf(robot.turret_from_home_deg()) > 60.0,
-		"fired %d of %d, turret %.0f deg, %d in the raised cell" % [robot.shots_fired - fired_before, collected, robot.turret_from_home_deg(), field.cell_count("red", true)])
+	ok = await wait_for(func(): return robot.shots_fired - fired_before >= collected, 8.0)
+	check("right after path 2 it shoots what it collected", ok and at.call().distance_to(Vector2(29.6, 48.1)) < 4.0,
+		"fired %d of %d at %.1f, %.1f" % [robot.shots_fired - fired_before, collected, at.call().x, at.call().y])
+	# (Whether they go in is not checked. In this run the first shots have tipped the hive, so the cell on
+	# this side is down; and even when it is up, this spot is beside the hive and too close to score from.)
+
+	# Paths 3 and 4: across to the far side, levers swapped on the way, and no shooting there any more.
+	ok = await wait_for(func(): return robot.lever_back_deg > 130.0 and robot.lever_front_deg < 20.0, 6.0)
+	check("path 3: front lever up, back lever down", ok, "front %.0f back %.0f" % [robot.lever_front_deg, robot.lever_back_deg])
+	var fired_far: int = robot.shots_fired
+	ok = await wait_for(func(): return at.call().distance_to(Vector2(47.5, 120.3)) < 5.0, 8.0)
+	check("path 4: drives on to the far side without shooting", ok and robot.shots_fired == fired_far, "at %.1f, %.1f, fired %d" % [at.call().x, at.call().y, robot.shots_fired - fired_far])
 
 	# Path 5: to the flower on the far wall.
 	ok = await wait_for(func(): return at.call().y > 125.0, 6.0)
@@ -91,10 +94,14 @@ func _run() -> void:
 	await wait_for(func(): return at.call().distance_to(flower_spot) > 6.0, 6.0)   # it has left for path 6
 	var in_cell: int = field.cell_count("red", true)
 	check("from that spot the balls go in", in_cell > cell_before, "%d in the raised cell, %d before" % [in_cell, cell_before])
-	var fired_parking: int = robot.shots_fired
-	ok = await wait_for(func(): return at.call().distance_to(Vector2(10.3, 112.7)) < 4.0, 8.0)
-	check("paths 6 and 7: parks with both levers up, without shooting again", ok and robot.shots_fired == fired_parking and robot.lever_front_deg < 20.0 and robot.lever_back_deg < 20.0,
-		"at %.1f, %.1f, fired %d on the way, levers %.0f / %.0f" % [at.call().x, at.call().y, robot.shots_fired - fired_parking, robot.lever_front_deg, robot.lever_back_deg])
+	ok = await wait_for(func(): return at.call().distance_to(Vector2(10.3, 112.7)) < 6.0 and robot.lever_front_deg < 20.0 and robot.lever_back_deg < 20.0, 8.0)
+	check("paths 6 and 7: drives to the parking spot with both levers up", ok, "at %.1f, %.1f, levers %.0f / %.0f" % [at.call().x, at.call().y, robot.lever_front_deg, robot.lever_back_deg])
+	# The last three seconds: wherever it is, it stands still and shoots one last time.
+	await wait_for(func(): return (Time.get_ticks_msec() - started_ms) / 1000.0 >= 28.0, 12.0)
+	var stood: Vector2 = at.call()
+	await steps(120)
+	check("in the last three seconds it stands still with the shooter running, for one last shot", at.call().distance_to(stood) < 0.5 and robot.flywheel_rpm() > 1000.0 and robot.intake_front_power > 0.5,
+		"moved %.2f in, flywheel %.0f rpm, feeders %.1f, at %.1f s" % [at.call().distance_to(stood), robot.flywheel_rpm(), robot.intake_front_power, (Time.get_ticks_msec() - started_ms) / 1000.0])
 	check("the OpMode is still running, with no error", bridge.connected and bridge.phase == "run" and not runner.log_tail.contains("ERROR"), runner.log_tail.replace("\n", " | "))
 
 	main.reset_all()

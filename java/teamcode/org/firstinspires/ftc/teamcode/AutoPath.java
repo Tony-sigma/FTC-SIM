@@ -13,6 +13,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
+import static com.pedropathing.ivy.commands.Commands.waitUntil;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
@@ -26,15 +27,16 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
  *   path 1         front lever goes DOWN as the path starts
  *   end of path 1  intake for INTAKE_1_MS
- *   path 2
+ *   path 2         flywheel spins up and the turret turns to the hive on the way
+ *   end of path 2  shoot (still on the audience side: at the hive's audience-side cell)
  *   path 3         front lever back UP and back lever DOWN as the path starts
- *   path 4         flywheel spins up and the turret looks for the hive on the way
- *   end of path 4  shoot
+ *   path 4
  *   path 5         front lever DOWN again and back lever UP as the path starts: the robot drives to this
  *                  flower front first, so it is the front lever that works it
- *   end of path 5  intake for INTAKE_2_MS, then shoot from right there
+ *   end of path 5  intake for INTAKE_2_MS, then shoot from right there (at the hive's far cell)
  *   path 6
  *   path 7         both levers back UP as the path starts
+ *   last 3 seconds wherever it is by then: stop moving and shoot one last time   <- LAST_SHOT_AT_SECONDS
  *
  * The levers, intakes and shooter are run by BiobuzzMechanisms, with the robot settings from BiobuzzTeleOp.
  * The turret is aimed from the robot's position (Pedro Pathing's own), and the camera only corrects it.
@@ -46,12 +48,10 @@ public class AutoPath extends LinearOpMode {
     /** The robot starts with balls on board and cannot hold more than four, so they are shot before collecting. Set to false to skip that. */
     static final boolean SHOOT_PRELOAD_FIRST = true;
     /**
-     * The raised cell starts with 3 nectar in it, so two of the four balls shot at the start tip the hive
-     * over. After that the hive's other cell is the one to shoot at. The camera notices by itself when it
-     * sees the hive; this tells the odometry aim for when it does not. Set to false if the first shots
-     * do not tip the hive on the real field.
+     * When the clock (seconds since start) reaches this, the robot stops wherever it is and shoots one
+     * last time. Autonomous lasts 30 seconds, so 27 leaves the last three for that.
      */
-    static final boolean PRELOAD_TIPS_THE_HIVE = true;
+    static final double LAST_SHOT_AT_SECONDS = 27.0;
     /** How long to run the intakes at the end of path 1 and of path 5, in milliseconds. */
     static final double INTAKE_1_MS = 2500, INTAKE_2_MS = 2000;
     /**
@@ -78,15 +78,39 @@ public class AutoPath extends LinearOpMode {
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-            SHOOT_PRELOAD_FIRST ? shoot() : instant(() -> { }),
-            // The hive tips over once two of those balls are in, and its OTHER cell comes up: aim at that from now on.
-            instant(() -> { if (SHOOT_PRELOAD_FIRST && PRELOAD_TIPS_THE_HIVE) robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp()); }),
+            // The steps below run until they are finished or the clock reaches the last seconds, whichever
+            // comes first. Then the robot stops where it is and shoots one last time.
+            race(steps(), lastSeconds()),
+            instant(() -> {
+                follower.hold(follower.pose());                   // stop moving
+                robot.setIntake(false);
+            }),
+            shoot()
+        );
+    }
+
+    /** Done when the clock reaches LAST_SHOT_AT_SECONDS. A moment before, it gets the flywheel and the aim ready. */
+    private Command lastSeconds() {
+        return sequential(
+            waitUntil(() -> getRuntime() >= LAST_SHOT_AT_SECONDS - 1.5),
+            instant(() -> robot.prepareToShoot()),
+            waitUntil(() -> getRuntime() >= LAST_SHOT_AT_SECONDS)
+        );
+    }
+
+    private Command steps() {
+        return sequential(
+            SHOOT_PRELOAD_FIRST ? shoot() : instant(() -> { }),   // 1st shots: the balls it starts with
 
             instant(() -> robot.setFrontLever(true)),            // front lever down as path 1 starts
             drive(path1()),
             intakeFor(INTAKE_1_MS),                               // end of path 1
 
+            instant(() -> robot.prepareToShoot()),                // flywheel and aim get ready during path 2
             drive(path2()),
+            shoot(),                                              // 2nd shots: right after path 2
+            // From here on the robot is on the far side of the hive, so it aims at the hive's far cell.
+            instant(() -> robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp())),
 
             instant(() -> {                                       // as path 3 starts: front up, back down
                 robot.setFrontLever(false);
@@ -94,9 +118,7 @@ public class AutoPath extends LinearOpMode {
             }),
             drive(path3()),
 
-            instant(() -> robot.prepareToShoot()),                // flywheel and aim get ready during path 4
             drive(path4()),
-            shoot(),                                              // end of path 4
 
             instant(() -> {                                       // as path 5 starts: front down again, back up
                 robot.setFrontLever(true);                        // (the robot reaches this flower front first)
@@ -105,7 +127,7 @@ public class AutoPath extends LinearOpMode {
             }),
             drive(path5()),
             intakeFor(INTAKE_2_MS),                               // end of path 5
-            shoot(),                                              // and shoot from right there, before moving on
+            shoot(),                                              // 3rd shots: from right there, before moving on
 
             drive(path6()),
 

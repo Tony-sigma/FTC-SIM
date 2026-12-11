@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.opmodes.autos;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitUntil;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
@@ -22,15 +23,16 @@ import org.firstinspires.ftc.teamcode.Intake;
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
  *   path 1         front kicker goes DOWN as the path starts
  *   end of path 1  intake for INTAKE_1_MS
- *   path 2
+ *   path 2         the turret turns to the hive on the way
+ *   end of path 2  shoot (still on the audience side: at the hive's audience-side cell)
  *   path 3         front kicker back UP and back kicker DOWN as the path starts
- *   path 4         flywheel spins up and the turret turns to the hive on the way
- *   end of path 4  shoot
+ *   path 4
  *   path 5         front kicker DOWN again (back kicker up) as the path starts: the robot drives to
  *                  this flower front first, so it is the front kicker that works it
- *   end of path 5  intake for INTAKE_2_MS, then shoot from right there
+ *   end of path 5  intake for INTAKE_2_MS, then shoot from right there (at the hive's far cell)
  *   path 6
  *   path 7         both kickers back UP as the path starts
+ *   last 3 seconds wherever it is by then: stop moving and shoot one last time   <- LAST_SHOT_AT_SECONDS
  *
  * The turret is aimed from the robot's position (Turret.setTurretTarget). The camera is not used.
  */
@@ -42,14 +44,24 @@ public class AutoPath extends RedAutoOpMode {
     static final boolean SHOOT_PRELOAD_FIRST = true;
     /** How long to run the intakes at the end of path 1 and of path 5, in milliseconds. */
     static final double INTAKE_1_MS = 2500, INTAKE_2_MS = 2000;
-    /** What the first shots are aimed at: at the start of a match the audience-side cell of the red hive is the raised one. */
+    /**
+     * What the shots from the audience side are aimed at (the balls it starts with, and the shots after
+     * path 2): the audience-side cell of the red hive, which is the raised one when the match starts.
+     * If the first shots tip the hive over, that cell goes down and the shots after path 2 are wasted:
+     * this robot has no way to know.
+     */
     static final Vector2D FIRST_TARGET = Constants.Field.redHiveAudience;
     /**
-     * What the shots after path 4 and after the second intake (end of path 5) are aimed at. The first shots tip the hive over, so its other
-     * cell comes up, and the robot is then on that cell's side of the field.
-     * (Constants.Field.getShootTarget is NOT used here: from these spots it returns the other cell.)
+     * What the shots from the far side are aimed at (after the second intake, and the last shot): the
+     * hive's far cell. (Constants.Field.getShootTarget is NOT used here: from the far side it returns
+     * the audience-side cell.)
      */
     static final Vector2D LATER_TARGET = Constants.Field.redHiveScoring;
+    /**
+     * When the clock (seconds since start) reaches this, the robot stops wherever it is and shoots one
+     * last time. Autonomous lasts 30 seconds, so 27 leaves the last three for that.
+     */
+    static final double LAST_SHOT_AT_SECONDS = 27.0;
     /**
      * If the robot has moved less than STUCK_INCHES and turned less than STUCK_DEGREES for STUCK_SECONDS
      * while following a path, it is pushing against something (a flower, a wall, another robot): give the
@@ -71,6 +83,7 @@ public class AutoPath extends RedAutoOpMode {
     private final Pose point7 = poseFactory.of(9.7798, 110.5999, 1.4234);
 
     private AutoMechanisms mech;
+    private double startedAt = 0.0;
 
     @Override
     public Pose getStartingPose() {
@@ -94,6 +107,7 @@ public class AutoPath extends RedAutoOpMode {
     @Override
     public void start() {
         mech.setKicker(Intake.KickerPos.IDLE);
+        startedAt = getRuntime();
         super.start();
     }
 
@@ -115,27 +129,55 @@ public class AutoPath extends RedAutoOpMode {
     @Override
     public Command getAutoRoutine() {
         return sequential(
-            SHOOT_PRELOAD_FIRST ? mech.shoot() : instant(() -> { }),
-            instant(() -> mech.setTarget(LATER_TARGET)),
+            // The steps below run until they are finished or the clock reaches the last seconds, whichever
+            // comes first. Then the robot stops where it is and shoots one last time.
+            race(steps(), lastSeconds()),
+            instant(() -> {
+                robot.drivetrain.hold(robot.drivetrain.pose());           // stop moving
+                mech.setIntake(false);
+            }),
+            mech.shoot()
+        );
+    }
+
+    /** Seconds since start was pressed. */
+    private double clock() {
+        return getRuntime() - startedAt;
+    }
+
+    /** Done when the clock reaches LAST_SHOT_AT_SECONDS. A moment before, it turns the turret to the hive. */
+    private Command lastSeconds() {
+        return sequential(
+            waitUntil(() -> clock() >= LAST_SHOT_AT_SECONDS - 1.5),
+            instant(() -> mech.setAiming(true)),
+            waitUntil(() -> clock() >= LAST_SHOT_AT_SECONDS)
+        );
+    }
+
+    private Command steps() {
+        return sequential(
+            SHOOT_PRELOAD_FIRST ? mech.shoot() : instant(() -> { }),      // 1st shots: the balls it starts with
 
             instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // front kicker down as path 1 starts
             drive(path1()),
             mech.intakeFor(INTAKE_1_MS),                                   // end of path 1
 
+            instant(() -> mech.setAiming(true)),                           // turn the turret to the hive during path 2
             drive(path2()),
+            mech.shoot(),                                                  // 2nd shots: right after path 2
+            // From here on the robot is on the far side of the hive, so it aims at the hive's far cell.
+            instant(() -> mech.setTarget(LATER_TARGET)),
 
             instant(() -> mech.setKicker(Intake.KickerPos.DOWN_BACK)),    // as path 3 starts: front up, back down
             drive(path3()),
 
-            instant(() -> mech.prepareToShoot()),                          // spin up and aim during path 4
             drive(path4()),
-            mech.shoot(),                                                  // end of path 4
 
             instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // as path 5 starts: front kicker down again
             instant(() -> mech.setAiming(true)),                           // turn the turret to the hive meanwhile (flywheel still off:
             drive(path5()),                                                //  there is no gate, so it must not spin while intaking)
             mech.intakeFor(INTAKE_2_MS),                                   // end of path 5
-            mech.shoot(),                                                  // and shoot from right there, before moving on
+            mech.shoot(),                                                  // 3rd shots: from right there, before moving on
 
             drive(path6()),
 
