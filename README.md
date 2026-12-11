@@ -67,7 +67,8 @@ Start options, after `--`: `--opmode="Biobuzz TeleOp"` launches that Java OpMode
 You need a **JDK 11 or newer** installed (https://adoptium.net). Then, in the running sim:
 
 1. Press **J**. The sim lists every `@TeleOp` / `@Autonomous` OpMode it finds in the TeamCode folder.
-2. Press its number. The code is compiled and the OpMode starts in INIT (top right of the screen).
+2. Press its number (**0** shows the next page: autonomous programs come first, then the TeleOps,
+   then the tests). The code is compiled and the OpMode starts in INIT (top right of the screen).
    Compile errors appear there too.
 3. Press **Enter** (or Start) to run it, like the play button on the Driver Station. An autonomous
    gets the 30 s clock, a TeleOp the 2:00 clock.

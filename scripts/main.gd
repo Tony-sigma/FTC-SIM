@@ -22,6 +22,7 @@ var java_runner
 var tag_camera
 var _menu: Array = []   # OpModes offered in the Java menu; empty = menu closed
 var _menu_open := false
+var _menu_page := 0   # the menu shows nine OpModes at a time
 ## From the command line:  --opmode="Name"  launches that Java OpMode at startup, and  --start  presses
 ## start for it as soon as it reaches INIT. Put them after  --  so Godot passes them on.
 var _auto_opmode := ""
@@ -269,12 +270,19 @@ func _start_pressed() -> void:
 func _open_java_menu() -> void:
 	_menu = java_runner.scan_opmodes()
 	_menu_open = true
+	_menu_page = 0
+	_show_java_menu()
+
+func _show_java_menu() -> void:
+	var pages := maxi(1, ceili(_menu.size() / 9.0))
 	var lines := ["RUN A JAVA OPMODE", "from " + java_runner.teamcode_dir(), ""]
 	if _menu.is_empty():
 		lines.append("No OpModes found (looking for @TeleOp / @Autonomous in .java files).")
-	for i in mini(_menu.size(), 9):
-		lines.append("%d   %s   (%s)" % [i + 1, _menu[i]["name"], "TeleOp" if _menu[i]["flavor"] == "teleop" else "Autonomous"])
+	for i in range(_menu_page * 9, mini(_menu.size(), _menu_page * 9 + 9)):
+		lines.append("%d   %s   (%s)" % [i - _menu_page * 9 + 1, _menu[i]["name"], "TeleOp" if _menu[i]["flavor"] == "teleop" else "Autonomous"])
 	lines.append("")
+	if pages > 1:
+		lines.append("Page %d of %d.  0 = next page." % [_menu_page + 1, pages])
 	lines.append("Press a number to run it, Esc to close.")
 	hud.show_menu("\n".join(lines))
 
@@ -285,8 +293,12 @@ func _close_java_menu() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _menu_open:
 		if event is InputEventKey and event.pressed and not event.echo:
-			var idx: int = event.physical_keycode - KEY_1
-			if idx >= 0 and idx < mini(_menu.size(), 9):
+			if event.physical_keycode == KEY_0 or event.physical_keycode == KEY_KP_0:
+				_menu_page = (_menu_page + 1) % maxi(1, ceili(_menu.size() / 9.0))
+				_show_java_menu()
+				return
+			var idx: int = event.physical_keycode - KEY_1 + _menu_page * 9
+			if event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9 and idx < _menu.size():
 				reset_all()
 				java_runner.launch(_menu[idx]["name"])
 			_close_java_menu()

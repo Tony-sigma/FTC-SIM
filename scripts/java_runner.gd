@@ -20,8 +20,13 @@ func teamcode_dir() -> String:
 func scan_opmodes() -> Array:
 	var out: Array = []
 	_scan_dir(teamcode_dir(), out)
-	out.sort_custom(func(a, b): return (a["flavor"] + a["name"]) > (b["flavor"] + b["name"]))
+	# Autonomous programs first, then the driver-controlled ones, then the "Test: ..." OpModes; A to Z in each group.
+	out.sort_custom(func(a, b): return _menu_rank(a) < _menu_rank(b))
 	return out
+
+func _menu_rank(o: Dictionary) -> String:
+	var group := "2" if str(o["name"]).begins_with("Test") else ("0" if o["flavor"] == "auto" else "1")
+	return group + str(o["name"]).to_lower()
 
 func _scan_dir(path: String, out: Array) -> void:
 	var dir := DirAccess.open(path)
