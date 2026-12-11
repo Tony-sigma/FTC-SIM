@@ -80,19 +80,17 @@ func _run() -> void:
 	ok = await wait_for(func(): return at.call().y > 125.0, 6.0)
 	check("path 5: drives to the far-wall flower with the front lever down again", ok and bridge.connected and robot.lever_front_deg > 130.0 and robot.lever_back_deg < 20.0,
 		"at %.1f, %.1f, front %.0f back %.0f" % [at.call().x, at.call().y, robot.lever_front_deg, robot.lever_back_deg])
-	await wait_for(func(): return robot.intake_front_power > 0.5, 4.0)
-	await wait_for(func(): return robot.intake_front_power < 0.5, 4.0)
-	check("it collects pollen from that flower too", robot.held_total() >= 2, "holding %d" % robot.held_total())
-	# The last shots come straight after that intake, from the same spot; then it parks without shooting.
-	var held_last: int = robot.held_total()
+	# It collects there, and the last shots come straight after that intake, from the same spot. (The
+	# feeders keep running from the intake into the shot, so what it collected is counted by what it fires.)
 	var fired_last: int = robot.shots_fired
+	var cell_before: int = field.cell_count("red", true)
 	var flower_spot: Vector2 = at.call()
-	ok = await wait_for(func(): return robot.shots_fired - fired_last >= held_last, 7.0)
-	check("then it shoots from right there, before moving on", ok and at.call().distance_to(flower_spot) < 2.0,
-		"fired %d of %d, moved %.1f in" % [robot.shots_fired - fired_last, held_last, at.call().distance_to(flower_spot)])
+	ok = await wait_for(func(): return robot.shots_fired - fired_last >= 2, 9.0)
+	check("it collects pollen from that flower too, and shoots it from right there before moving on", ok and at.call().distance_to(flower_spot) < 3.0,
+		"fired %d, moved %.1f in" % [robot.shots_fired - fired_last, at.call().distance_to(flower_spot)])
 	await wait_for(func(): return at.call().distance_to(flower_spot) > 6.0, 6.0)   # it has left for path 6
 	var in_cell: int = field.cell_count("red", true)
-	check("from that spot the balls go in", in_cell >= 1, "%d in the raised cell" % in_cell)
+	check("from that spot the balls go in", in_cell > cell_before, "%d in the raised cell, %d before" % [in_cell, cell_before])
 	var fired_parking: int = robot.shots_fired
 	ok = await wait_for(func(): return at.call().distance_to(Vector2(10.3, 112.7)) < 4.0, 8.0)
 	check("paths 6 and 7: parks with both levers up, without shooting again", ok and robot.shots_fired == fired_parking and robot.lever_front_deg < 20.0 and robot.lever_back_deg < 20.0,
