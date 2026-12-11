@@ -143,7 +143,7 @@ camera). `AutoPath` is the team's seven-path Pedro Pathing autonomous
 with the lever, intake and shoot steps added, and it runs in the sim: `java/libs` holds the Pedro
 Pathing and Ivy sources (BSD 3-Clause, their licence files are beside them), which `RunSim.java`
 compiles after the stand-in SDK, and `Constants.java` sets the follower up with the team's tuning
-numbers from the real robot. It shoots four times: the balls it starts with, right after path 2, straight after the second
+numbers from the real robot. It shoots four times: the balls it starts with, right after path 3, straight after the second
 intake at the end of path 5, and once more in the last three seconds wherever it is by then. A shot
 asked for on the wrong side of the hive (the raised cell opens the other way) is dropped. Each path is given up when the robot has stood still for 0.6 s, because
 in the sim the ends of paths 1 and 5 are several inches inside a flower and the robot would push

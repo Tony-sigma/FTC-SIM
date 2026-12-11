@@ -27,13 +27,14 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
  *   path 1         front lever goes DOWN as the path starts
  *   end of path 1  intake for INTAKE_1_MS
- *   path 2         flywheel spins up and the turret turns to the hive on the way
- *   end of path 2  shoot (still on the audience side: at the hive's audience-side cell)
- *   path 3         front lever back UP and back lever DOWN as the path starts
+ *   path 2
+ *   path 3         front lever back UP and back lever DOWN as the path starts; flywheel spins up and the
+ *                  turret turns to the hive on the way
+ *   end of path 3  shoot (now on the far side: at the hive's far cell, as every shot from here on)
  *   path 4
  *   path 5         front lever DOWN again and back lever UP as the path starts: the robot drives to this
  *                  flower front first, so it is the front lever that works it
- *   end of path 5  intake for INTAKE_2_MS, then shoot from right there (at the hive's far cell)
+ *   end of path 5  intake for INTAKE_2_MS, then shoot from right there
  *   path 6
  *   path 7         both levers back UP as the path starts
  *   last 3 seconds wherever it is by then: stop moving and shoot one last time   <- LAST_SHOT_AT_SECONDS
@@ -101,22 +102,23 @@ public class AutoPath extends LinearOpMode {
     private Command steps() {
         return sequential(
             SHOOT_PRELOAD_FIRST ? shoot() : instant(() -> { }),   // 1st shots: the balls it starts with
+            // Those shots tip the hive over, and every later shot is from the far side of the field: from
+            // here on it aims at the hive's far cell. (The camera corrects this if it sees otherwise.)
+            instant(() -> robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp())),
 
             instant(() -> robot.setFrontLever(true)),            // front lever down as path 1 starts
             drive(path1()),
             intakeFor(INTAKE_1_MS),                               // end of path 1
 
-            instant(() -> robot.prepareToShoot()),                // flywheel and aim get ready during path 2
             drive(path2()),
-            shoot(),                                              // 2nd shots: right after path 2
-            // From here on the robot is on the far side of the hive, so it aims at the hive's far cell.
-            instant(() -> robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp())),
 
             instant(() -> {                                       // as path 3 starts: front up, back down
                 robot.setFrontLever(false);
                 robot.setBackLever(true);
+                robot.prepareToShoot();                           // flywheel and aim get ready during path 3
             }),
             drive(path3()),
+            shoot(),                                              // 2nd shots: right after path 3
 
             drive(path4()),
 

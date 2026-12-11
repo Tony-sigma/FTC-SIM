@@ -64,20 +64,22 @@ func _run() -> void:
 	var collected: int = robot.held_total()
 	check("it collects pollen from the flower", collected >= 2, "holding %d" % collected)
 
-	# Path 2, and the second shots straight after it, still on the audience side.
+	# Paths 2 and 3: across to the far side with the levers swapped, and the second shots straight after
+	# path 3. The first shots have tipped the hive, so the far cell is up, and from this spot they go in.
 	var fired_before: int = robot.shots_fired
-	ok = await wait_for(func(): return robot.shots_fired - fired_before >= collected, 8.0)
-	check("right after path 2 it shoots what it collected", ok and at.call().distance_to(Vector2(29.6, 48.1)) < 4.0,
-		"fired %d of %d at %.1f, %.1f" % [robot.shots_fired - fired_before, collected, at.call().x, at.call().y])
-	# (Whether they go in is not checked. In this run the first shots have tipped the hive, so the cell on
-	# this side is down; and even when it is up, this spot is beside the hive and too close to score from.)
-
-	# Paths 3 and 4: across to the far side, levers swapped on the way, and no shooting there any more.
 	ok = await wait_for(func(): return robot.lever_back_deg > 130.0 and robot.lever_front_deg < 20.0, 6.0)
-	check("path 3: front lever up, back lever down", ok, "front %.0f back %.0f" % [robot.lever_front_deg, robot.lever_back_deg])
+	check("path 3: front lever up, back lever down, and no shot at the end of path 2", ok and robot.shots_fired == fired_before,
+		"front %.0f back %.0f, fired %d" % [robot.lever_front_deg, robot.lever_back_deg, robot.shots_fired - fired_before])
+	ok = await wait_for(func(): return robot.shots_fired - fired_before >= collected, 10.0)
+	check("right after path 3 it shoots what it collected", ok and at.call().distance_to(Vector2(31.1, 120.4)) < 4.0,
+		"fired %d of %d at %.1f, %.1f" % [robot.shots_fired - fired_before, collected, at.call().x, at.call().y])
+	await steps(300)
+	check("from that spot the balls go into the hive's far cell", field.cell_count("red", true) >= 1, "%d in the raised cell" % field.cell_count("red", true))
+
+	# Path 4: on along the far side, with no shooting there any more.
 	var fired_far: int = robot.shots_fired
 	ok = await wait_for(func(): return at.call().distance_to(Vector2(47.5, 120.3)) < 5.0, 8.0)
-	check("path 4: drives on to the far side without shooting", ok and robot.shots_fired == fired_far, "at %.1f, %.1f, fired %d" % [at.call().x, at.call().y, robot.shots_fired - fired_far])
+	check("path 4: drives on without shooting", ok and robot.shots_fired == fired_far, "at %.1f, %.1f, fired %d" % [at.call().x, at.call().y, robot.shots_fired - fired_far])
 
 	# Path 5: to the flower on the far wall.
 	ok = await wait_for(func(): return at.call().y > 125.0, 6.0)
