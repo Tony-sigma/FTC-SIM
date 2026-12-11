@@ -78,7 +78,11 @@ func _run() -> void:
 
 	# Path 5: to the flower on the far wall.
 	ok = await wait_for(func(): return at.call().y > 125.0, 6.0)
-	check("path 5: drives to the far-wall flower", ok and bridge.connected, "at %.1f, %.1f" % [at.call().x, at.call().y])
+	check("path 5: drives to the far-wall flower with the front lever down again", ok and bridge.connected and robot.lever_front_deg > 130.0 and robot.lever_back_deg < 20.0,
+		"at %.1f, %.1f, front %.0f back %.0f" % [at.call().x, at.call().y, robot.lever_front_deg, robot.lever_back_deg])
+	await wait_for(func(): return robot.intake_front_power > 0.5, 4.0)
+	await wait_for(func(): return robot.intake_front_power < 0.5, 4.0)
+	check("it collects pollen from that flower too", robot.held_total() >= 2, "holding %d" % robot.held_total())
 	check("the OpMode is still running, with no error", bridge.connected and bridge.phase == "run" and not runner.log_tail.contains("ERROR"), runner.log_tail.replace("\n", " | "))
 
 	main.reset_all()

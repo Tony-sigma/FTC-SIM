@@ -454,7 +454,10 @@ public class BiobuzzTeleOp extends OpMode {
                 if (freshFrame) {
                     // No further than the servo can really turn in the time since the last camera picture.
                     double limit = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * Math.min(0.2, now - lastFrameAt) * 1.5;
-                    double step = TURRET_LEFT_SIGN * cellBearing / TURRET_TRAVEL_DEG * AIM_GAIN;
+                    // The camera rides on the turret, so the bearing is measured from where the turret really
+                    // IS (turretReached), which is not where it was last sent while it is still swinging.
+                    double seenAt = turretReached + TURRET_LEFT_SIGN * cellBearing / TURRET_TRAVEL_DEG;
+                    double step = (seenAt - turret) * AIM_GAIN;
                     turret += Math.max(-limit, Math.min(limit, step));
                     // While the camera has the cell nearly centred and the turret has settled, it shows how
                     // far out the odometry's aim is. Remember that for when the camera loses the cell.
@@ -483,8 +486,8 @@ public class BiobuzzTeleOp extends OpMode {
             double fullTurn = 360.0 / TURRET_TRAVEL_DEG;
             if (cellKnown && Math.abs(cellBearing) > AIM_TOLERANCE_DEG && fullTurn < TURRET_MAX - TURRET_MIN) {
                 boolean wantsMore = TURRET_LEFT_SIGN * cellBearing > 0;
-                if (turret >= TURRET_MAX && wantsMore) { turret -= fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
-                else if (turret <= TURRET_MIN && !wantsMore) { turret += fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
+                if (turret >= TURRET_MAX && turretReached >= TURRET_MAX - 0.01 && wantsMore) { turret -= fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
+                else if (turret <= TURRET_MIN && turretReached <= TURRET_MIN + 0.01 && !wantsMore) { turret += fullTurn; unwindUntil = now + 360.0 / TURRET_SPEED_DEG_PER_S; }
             }
         }
         turret = Math.max(TURRET_MIN, Math.min(TURRET_MAX, turret));

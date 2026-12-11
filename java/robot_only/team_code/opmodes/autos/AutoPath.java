@@ -26,7 +26,8 @@ import org.firstinspires.ftc.teamcode.Intake;
  *   path 3         front kicker back UP and back kicker DOWN as the path starts
  *   path 4         flywheel spins up and the turret turns to the hive on the way
  *   end of path 4  shoot
- *   path 5
+ *   path 5         front kicker DOWN again (back kicker up) as the path starts: the robot drives to
+ *                  this flower front first, so it is the front kicker that works it
  *   end of path 5  intake for INTAKE_2_MS
  *   path 6         flywheel spins up and the turret turns to the hive on the way
  *   end of path 6  shoot
@@ -131,6 +132,7 @@ public class AutoPath extends RedAutoOpMode {
             drive(path4()),
             mech.shoot(),                                                  // end of path 4
 
+            instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // as path 5 starts: front kicker down again
             drive(path5()),
             mech.intakeFor(INTAKE_2_MS),                                   // end of path 5
 

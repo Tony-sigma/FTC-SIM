@@ -30,7 +30,8 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *   path 3         front lever back UP and back lever DOWN as the path starts
  *   path 4         flywheel spins up and the turret looks for the hive on the way
  *   end of path 4  shoot
- *   path 5
+ *   path 5         front lever DOWN again and back lever UP as the path starts: the robot drives to this
+ *                  flower front first, so it is the front lever that works it
  *   end of path 5  intake for INTAKE_2_MS
  *   path 6         flywheel spins up and the turret looks for the hive on the way
  *   end of path 6  shoot
@@ -98,6 +99,10 @@ public class AutoPath extends LinearOpMode {
             drive(path4()),
             shoot(),                                              // end of path 4
 
+            instant(() -> {                                       // as path 5 starts: front down again, back up
+                robot.setFrontLever(true);                        // (the robot reaches this flower front first)
+                robot.setBackLever(false);
+            }),
             drive(path5()),
             intakeFor(INTAKE_2_MS),                               // end of path 5
 
