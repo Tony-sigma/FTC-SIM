@@ -83,6 +83,20 @@ func _run() -> void:
 	await wait_for(func(): return robot.intake_front_power > 0.5, 4.0)
 	await wait_for(func(): return robot.intake_front_power < 0.5, 4.0)
 	check("it collects pollen from that flower too", robot.held_total() >= 2, "holding %d" % robot.held_total())
+	# The last shots come straight after that intake, from the same spot; then it parks without shooting.
+	var held_last: int = robot.held_total()
+	var fired_last: int = robot.shots_fired
+	var flower_spot: Vector2 = at.call()
+	ok = await wait_for(func(): return robot.shots_fired - fired_last >= held_last, 7.0)
+	check("then it shoots from right there, before moving on", ok and at.call().distance_to(flower_spot) < 2.0,
+		"fired %d of %d, moved %.1f in" % [robot.shots_fired - fired_last, held_last, at.call().distance_to(flower_spot)])
+	await wait_for(func(): return at.call().distance_to(flower_spot) > 6.0, 6.0)   # it has left for path 6
+	var in_cell: int = field.cell_count("red", true)
+	check("from that spot the balls go in", in_cell >= 1, "%d in the raised cell" % in_cell)
+	var fired_parking: int = robot.shots_fired
+	ok = await wait_for(func(): return at.call().distance_to(Vector2(10.3, 112.7)) < 4.0, 8.0)
+	check("paths 6 and 7: parks with both levers up, without shooting again", ok and robot.shots_fired == fired_parking and robot.lever_front_deg < 20.0 and robot.lever_back_deg < 20.0,
+		"at %.1f, %.1f, fired %d on the way, levers %.0f / %.0f" % [at.call().x, at.call().y, robot.shots_fired - fired_parking, robot.lever_front_deg, robot.lever_back_deg])
 	check("the OpMode is still running, with no error", bridge.connected and bridge.phase == "run" and not runner.log_tail.contains("ERROR"), runner.log_tail.replace("\n", " | "))
 
 	main.reset_all()

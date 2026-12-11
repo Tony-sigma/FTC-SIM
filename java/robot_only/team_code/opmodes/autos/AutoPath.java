@@ -28,9 +28,8 @@ import org.firstinspires.ftc.teamcode.Intake;
  *   end of path 4  shoot
  *   path 5         front kicker DOWN again (back kicker up) as the path starts: the robot drives to
  *                  this flower front first, so it is the front kicker that works it
- *   end of path 5  intake for INTAKE_2_MS
- *   path 6         flywheel spins up and the turret turns to the hive on the way
- *   end of path 6  shoot
+ *   end of path 5  intake for INTAKE_2_MS, then shoot from right there
+ *   path 6
  *   path 7         both kickers back UP as the path starts
  *
  * The turret is aimed from the robot's position (Turret.setTurretTarget). The camera is not used.
@@ -46,7 +45,7 @@ public class AutoPath extends RedAutoOpMode {
     /** What the first shots are aimed at: at the start of a match the audience-side cell of the red hive is the raised one. */
     static final Vector2D FIRST_TARGET = Constants.Field.redHiveAudience;
     /**
-     * What the shots after paths 4 and 6 are aimed at. The first shots tip the hive over, so its other
+     * What the shots after path 4 and after the second intake (end of path 5) are aimed at. The first shots tip the hive over, so its other
      * cell comes up, and the robot is then on that cell's side of the field.
      * (Constants.Field.getShootTarget is NOT used here: from these spots it returns the other cell.)
      */
@@ -133,12 +132,12 @@ public class AutoPath extends RedAutoOpMode {
             mech.shoot(),                                                  // end of path 4
 
             instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // as path 5 starts: front kicker down again
-            drive(path5()),
+            instant(() -> mech.setAiming(true)),                           // turn the turret to the hive meanwhile (flywheel still off:
+            drive(path5()),                                                //  there is no gate, so it must not spin while intaking)
             mech.intakeFor(INTAKE_2_MS),                                   // end of path 5
+            mech.shoot(),                                                  // and shoot from right there, before moving on
 
-            instant(() -> mech.prepareToShoot()),                          // spin up and aim during path 6
             drive(path6()),
-            mech.shoot(),                                                  // end of path 6
 
             instant(() -> mech.setKicker(Intake.KickerPos.IDLE)),         // both kickers up as path 7 starts
             drive(path7())

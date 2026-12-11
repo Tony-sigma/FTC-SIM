@@ -32,9 +32,8 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *   end of path 4  shoot
  *   path 5         front lever DOWN again and back lever UP as the path starts: the robot drives to this
  *                  flower front first, so it is the front lever that works it
- *   end of path 5  intake for INTAKE_2_MS
- *   path 6         flywheel spins up and the turret looks for the hive on the way
- *   end of path 6  shoot
+ *   end of path 5  intake for INTAKE_2_MS, then shoot from right there
+ *   path 6
  *   path 7         both levers back UP as the path starts
  *
  * The levers, intakes and shooter are run by BiobuzzMechanisms, with the robot settings from BiobuzzTeleOp.
@@ -102,13 +101,13 @@ public class AutoPath extends LinearOpMode {
             instant(() -> {                                       // as path 5 starts: front down again, back up
                 robot.setFrontLever(true);                        // (the robot reaches this flower front first)
                 robot.setBackLever(false);
+                robot.prepareToShoot();                           // flywheel and aim get ready meanwhile (the gate holds the balls)
             }),
             drive(path5()),
             intakeFor(INTAKE_2_MS),                               // end of path 5
+            shoot(),                                              // and shoot from right there, before moving on
 
-            instant(() -> robot.prepareToShoot()),
             drive(path6()),
-            shoot(),                                              // end of path 6
 
             instant(() -> {                                       // as path 7 starts: both levers up, as at the start
                 robot.setFrontLever(false);
