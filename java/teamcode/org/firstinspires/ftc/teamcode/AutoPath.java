@@ -25,19 +25,18 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *
  * What happens, in order:
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
- *   path 1         front lever goes DOWN as the path starts
- *   end of path 1  intake for INTAKE_1_MS
- *   path 2
- *   path 3         front lever back UP and back lever DOWN as the path starts; flywheel spins up and the
- *                  turret turns to the hive on the way
- *   end of path 3  shoot (now on the far side: at the hive's far cell, as every shot from here on)
- *   path 4
- *   path 5         front lever DOWN again and back lever UP as the path starts: the robot drives to this
- *                  flower front first, so it is the front lever that works it
- *   end of path 5  intake for INTAKE_2_MS, then shoot from right there
- *   path 6
- *   path 7         both levers back UP as the path starts
+ *   path 1         to a spot in front of the first flower (left wall)
+ *   path 2         front lever DOWN, straight in to the flower
+ *   end of path 2  intake for INTAKE_1_MS
+ *   path 3         front lever UP, straight back out
+ *   path 4         the curve across to the far side; flywheel spins up and the turret turns to the hive
+ *   path 5         straight in to the second flower (far wall)
+ *   end of path 5  shoot; then front lever DOWN and intake for INTAKE_2_MS; then shoot again
+ *   path 6         front lever UP, straight back out
+ *   path 7         to the loading zone
  *   last 3 seconds wherever it is by then: stop moving and shoot one last time   <- LAST_SHOT_AT_SECONDS
+ *
+ * The robot reaches both flowers front first, so only the front lever is used.
  *
  * The levers, intakes and shooter are run by BiobuzzMechanisms, with the robot settings from BiobuzzTeleOp.
  * The turret is aimed from the robot's position (Pedro Pathing's own), and the camera only corrects it.
@@ -53,7 +52,7 @@ public class AutoPath extends LinearOpMode {
      * last time. Autonomous lasts 30 seconds, so 27 leaves the last three for that.
      */
     static final double LAST_SHOT_AT_SECONDS = 27.0;
-    /** How long to run the intakes at the end of path 1 and of path 5, in milliseconds. */
+    /** How long to run the intakes at the first flower (end of path 2) and at the second (end of path 5), in milliseconds. */
     static final double INTAKE_1_MS = 2500, INTAKE_2_MS = 2000;
     /**
      * If the robot has moved less than STUCK_INCHES and turned less than STUCK_DEGREES for STUCK_SECONDS
@@ -67,14 +66,26 @@ public class AutoPath extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(56, 8, 90);
-    private final Pose path1 = poseFactory.of(9.8787, 46.1467, 180);
-    private final Pose point2 = poseFactory.of(29.6187, 45.9678, 179.4807);
-    private final Pose point3 = poseFactory.of(31.1202, 118.3032, -91.1891);
-    private final Pose point4 = poseFactory.of(47.5402, 118.2295, 179.7428);
-    private final Pose point5 = poseFactory.of(47.2426, 133.202, 91.139);
-    private final Pose point6 = poseFactory.of(47.2764, 111.5316, 90.0896);
-    private final Pose point7 = poseFactory.of(9.7798, 110.5999, 1.4234);
+    // The points come from the Pedro Pathing visualizer, with four of them moved (the visualizer's own
+    // numbers are in the comments):
+    //  - start: y 8 would put the back of this 17.3 in long robot outside the field. Standing against the
+    //    wall, the middle of the robot is about 10 in from it.
+    //  - point2 and point5 (the flowers): the visualizer's points were 7 and 4 in INSIDE the flower, so
+    //    the robot rammed it. These stop it about half an inch short, with the lever still reaching.
+    //  - point4: moved a little further from the hive, to leave path 5 as a short straight run in to the
+    //    flower. The shots are taken at point5, the furthest the robot can get from the hive on this
+    //    line: closer, the hood cannot go steep enough and they fall short ("TOO CLOSE").
+    //  - point7: moved 1 in off the wall, which it was pushing against.
+    private final Pose start = poseFactory.of(56, 10.1, 90);                       // was 56, 8
+    private final Pose path1 = poseFactory.of(22.8152, 47.0174, 180);
+    private final Pose point2 = poseFactory.of(17.0, 47.3038, 178.744);             // was x 9.7507
+    private final Pose point3 = poseFactory.of(22.5793, 46.9198, 178.2853);
+    private final Pose point4 = poseFactory.of(46.9259, 125.0, 46.425);             // was y 124.2215
+    private final Pose point4Control1 = poseFactory.of(12.7424, 88.2939, 0);
+    private final Pose point5 = poseFactory.of(46.9067, 127.2, 90.1649);            // was y 130.9124
+    private final Pose point6 = poseFactory.of(46.7625, 118.7994, 89.3182);
+    private final Pose point7Start = poseFactory.of(46.7625, 118.7994, 0);
+    private final Pose point7 = poseFactory.of(10.4, 110.3684, 0);                  // was x 9.4857
 
     // Autonomous routine
     public Command autoRoutine() {
@@ -106,38 +117,33 @@ public class AutoPath extends LinearOpMode {
             // here on it aims at the hive's far cell. (The camera corrects this if it sees otherwise.)
             instant(() -> robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp())),
 
-            instant(() -> robot.setFrontLever(true)),            // front lever down as path 1 starts
-            drive(path1()),
-            intakeFor(INTAKE_1_MS),                               // end of path 1
+            drive(path1()),                                       // to in front of the first flower
 
+            instant(() -> robot.setFrontLever(true)),            // front lever down, in to the flower
             drive(path2()),
+            intakeFor(INTAKE_1_MS),
 
-            instant(() -> {                                       // as path 3 starts: front up, back down
-                robot.setFrontLever(false);
-                robot.setBackLever(true);
-                robot.prepareToShoot();                           // flywheel and aim get ready during path 3
-            }),
+            instant(() -> robot.setFrontLever(false)),           // lever up, back out
             drive(path3()),
-            shoot(),                                              // 2nd shots: right after path 3
 
+            instant(() -> robot.prepareToShoot()),                // flywheel and aim get ready during path 4
             drive(path4()),
+            drive(path5()),                                       // straight in to the second flower
+            // 2nd shots: here, not at the end of path 4. This is as far from the hive as the robot can
+            // get on this line, and those two inches decide whether the shots go in.
+            shoot(),
 
-            instant(() -> {                                       // as path 5 starts: front down again, back up
-                robot.setFrontLever(true);                        // (the robot reaches this flower front first)
-                robot.setBackLever(false);
-                robot.prepareToShoot();                           // flywheel and aim get ready meanwhile (the gate holds the balls)
+            instant(() -> {
+                robot.setFrontLever(true);                        // front lever down: the flower gives its pollen
+                robot.prepareToShoot();                           // flywheel and aim stay ready (the gate holds the balls)
             }),
-            drive(path5()),
-            intakeFor(INTAKE_2_MS),                               // end of path 5
-            shoot(),                                              // 3rd shots: from right there, before moving on
+            intakeFor(INTAKE_2_MS),
+            shoot(),                                              // 3rd shots: from the same spot
 
+            instant(() -> robot.setFrontLever(false)),           // lever up, back out
             drive(path6()),
 
-            instant(() -> {                                       // as path 7 starts: both levers up, as at the start
-                robot.setFrontLever(false);
-                robot.setBackLever(false);
-            }),
-            drive(path7())
+            drive(path7())                                        // to the loading zone
         );
     }
 
@@ -227,7 +233,7 @@ public class AutoPath extends LinearOpMode {
     }
 
     public Path path2() {
-        return Paths.line(path1, point2).reverseTangent();
+        return Paths.line(path1, point2).tangent();
     }
 
     public Path path3() {
@@ -235,7 +241,7 @@ public class AutoPath extends LinearOpMode {
     }
 
     public Path path4() {
-        return Paths.line(point3, point4).reverseTangent();
+        return Paths.curve(point3, point4Control1, point4).tangent();
     }
 
     public Path path5() {
@@ -247,6 +253,6 @@ public class AutoPath extends LinearOpMode {
     }
 
     public Path path7() {
-        return Paths.line(point6, point7).reverseTangent();
+        return Paths.line(point7Start, point7).linear(point7Start, point7);
     }
 }

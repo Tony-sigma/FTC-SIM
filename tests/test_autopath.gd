@@ -53,51 +53,40 @@ func _run() -> void:
 	check("first it shoots its four balls without driving, and the hive tips", ok and robot.shots_fired >= loaded and at.call().distance_to(p0) < 1.0,
 		"fired %d of %d, hive tips %d, moved %.1f in" % [robot.shots_fired, loaded, field.tips["red"], at.call().distance_to(p0)])
 
-	# Path 1: to the flower on the left wall, front lever down. The path's end is inside the flower, so
-	# the robot stops against it; the autonomous must notice and carry on.
-	ok = await wait_for(func(): return at.call().x < 20.0 and robot.lever_front_deg > 130.0, 8.0)
-	check("path 1: drives towards the left-wall flower with the front lever down", ok, "at %.1f, %.1f, front lever %.0f deg" % [at.call().x, at.call().y, robot.lever_front_deg])
-	ok = await wait_for(func(): return robot.intake_front_power > 0.5, 4.0)
-	check("stuck against the flower, it gives the path up and runs the intakes there", ok and absf(at.call().y - 48.0) < 5.0 and at.call().x < 20.0,
-		"intake %.1f at %.1f, %.1f" % [robot.intake_front_power, at.call().x, at.call().y])
+	# Paths 1 and 2: to the flower on the left wall, front lever down. The point stops the robot just short
+	# of the flower (the visualizer's own point was inside it, and the robot rammed the flower).
+	ok = await wait_for(func(): return robot.intake_front_power > 0.5 and at.call().x < 20.0, 9.0)
+	check("paths 1 and 2: stops just short of the first flower, front lever down, and runs the intakes", ok and at.call().distance_to(Vector2(17.0, 47.3)) < 1.0 and robot.lever_front_deg > 100.0,
+		"at %.1f, %.1f, front lever %.0f deg" % [at.call().x, at.call().y, robot.lever_front_deg])
 	await wait_for(func(): return robot.intake_front_power < 0.5, 4.0)
 	var collected: int = robot.held_total()
 	check("it collects pollen from the flower", collected >= 2, "holding %d" % collected)
 
-	# Paths 2 and 3: across to the far side with the levers swapped, and the second shots straight after
-	# path 3. The first shots have tipped the hive, so the far cell is up, and from this spot they go in.
+	# Paths 3, 4 and 5: back out, the curve across to the far side, and in to the second flower. The
+	# second shots are taken there, as far from the hive as the robot can get on that line.
 	var fired_before: int = robot.shots_fired
-	ok = await wait_for(func(): return robot.lever_back_deg > 130.0 and robot.lever_front_deg < 20.0, 6.0)
-	check("path 3: front lever up, back lever down, and no shot at the end of path 2", ok and robot.shots_fired == fired_before,
-		"front %.0f back %.0f, fired %d" % [robot.lever_front_deg, robot.lever_back_deg, robot.shots_fired - fired_before])
-	ok = await wait_for(func(): return robot.shots_fired - fired_before >= collected, 10.0)
-	check("right after path 3 it shoots what it collected", ok and at.call().distance_to(Vector2(31.1, 120.4)) < 4.0,
+	ok = await wait_for(func(): return at.call().y > 100.0, 8.0)
+	check("paths 3 and 4: lever up, across to the far side without shooting", ok and robot.shots_fired == fired_before and robot.lever_front_deg < 20.0,
+		"at %.1f, %.1f, fired %d, front lever %.0f" % [at.call().x, at.call().y, robot.shots_fired - fired_before, robot.lever_front_deg])
+	ok = await wait_for(func(): return robot.shots_fired - fired_before >= collected, 9.0)
+	check("at the end of path 5 it stops just short of the second flower and shoots what it collected", ok and at.call().distance_to(Vector2(46.9, 127.2)) < 1.0,
 		"fired %d of %d at %.1f, %.1f" % [robot.shots_fired - fired_before, collected, at.call().x, at.call().y])
 	await steps(300)
-	check("from that spot the balls go into the hive's far cell", field.cell_count("red", true) >= 1, "%d in the raised cell" % field.cell_count("red", true))
-
-	# Path 4: on along the far side, with no shooting there any more.
-	var fired_far: int = robot.shots_fired
-	ok = await wait_for(func(): return at.call().distance_to(Vector2(47.5, 120.3)) < 5.0, 8.0)
-	check("path 4: drives on without shooting", ok and robot.shots_fired == fired_far, "at %.1f, %.1f, fired %d" % [at.call().x, at.call().y, robot.shots_fired - fired_far])
-
-	# Path 5: to the flower on the far wall.
-	ok = await wait_for(func(): return at.call().y > 125.0, 6.0)
-	check("path 5: drives to the far-wall flower with the front lever down again", ok and bridge.connected and robot.lever_front_deg > 130.0 and robot.lever_back_deg < 20.0,
-		"at %.1f, %.1f, front %.0f back %.0f" % [at.call().x, at.call().y, robot.lever_front_deg, robot.lever_back_deg])
-	# It collects there, and the last shots come straight after that intake, from the same spot. (The
-	# feeders keep running from the intake into the shot, so what it collected is counted by what it fires.)
-	var fired_last: int = robot.shots_fired
-	var cell_before: int = field.cell_count("red", true)
-	var flower_spot: Vector2 = at.call()
-	ok = await wait_for(func(): return robot.shots_fired - fired_last >= 2, 9.0)
-	check("it collects pollen from that flower too, and shoots it from right there before moving on", ok and at.call().distance_to(flower_spot) < 3.0,
-		"fired %d, moved %.1f in" % [robot.shots_fired - fired_last, at.call().distance_to(flower_spot)])
-	await wait_for(func(): return at.call().distance_to(flower_spot) > 6.0, 6.0)   # it has left for path 6
 	var in_cell: int = field.cell_count("red", true)
-	check("from that spot the balls go in", in_cell > cell_before, "%d in the raised cell, %d before" % [in_cell, cell_before])
-	ok = await wait_for(func(): return at.call().distance_to(Vector2(10.3, 112.7)) < 6.0 and robot.lever_front_deg < 20.0 and robot.lever_back_deg < 20.0, 8.0)
-	check("paths 6 and 7: drives to the parking spot with both levers up", ok, "at %.1f, %.1f, levers %.0f / %.0f" % [at.call().x, at.call().y, robot.lever_front_deg, robot.lever_back_deg])
+	check("from there the balls go into the hive's far cell", in_cell >= 1, "%d in the raised cell" % in_cell)
+
+	# Then the lever comes down, it collects from this flower too, and shoots again from the same spot.
+	ok = await wait_for(func(): return robot.lever_front_deg > 130.0, 5.0)
+	var fired_last: int = robot.shots_fired
+	ok = await wait_for(func(): return robot.shots_fired - fired_last >= 2, 9.0) and ok
+	check("then front lever down, it collects from that flower and shoots again without moving", ok and at.call().distance_to(Vector2(46.9, 127.2)) < 1.0,
+		"fired %d at %.1f, %.1f" % [robot.shots_fired - fired_last, at.call().x, at.call().y])
+	await steps(300)
+	check("and those go in as well", field.cell_count("red", true) > in_cell, "%d in the raised cell, %d before" % [field.cell_count("red", true), in_cell])
+
+	# Paths 6 and 7: back out and to the loading zone, lever up.
+	ok = await wait_for(func(): return at.call().distance_to(Vector2(10.4, 110.4)) < 3.0 and robot.lever_front_deg < 20.0 and robot.lever_back_deg < 20.0, 8.0)
+	check("paths 6 and 7: drives to the loading zone with both levers up", ok, "at %.1f, %.1f, levers %.0f / %.0f" % [at.call().x, at.call().y, robot.lever_front_deg, robot.lever_back_deg])
 	# The last three seconds: wherever it is, it stands still and shoots one last time.
 	await wait_for(func(): return (Time.get_ticks_msec() - started_ms) / 1000.0 >= 28.0, 12.0)
 	var stood: Vector2 = at.call()

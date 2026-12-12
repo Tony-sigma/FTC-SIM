@@ -302,7 +302,7 @@ public class BiobuzzMechanisms {
         power(shooterRight, shooterPower);
 
         // ---- feeders and gate ----
-        boolean speedReady = flywheelOn && (!SHOOTER_HOLD_SPEED || speedBlind || Math.abs(actualRpm - targetRpm) <= SPEED_TOLERANCE * targetRpm);
+        boolean speedReady = flywheelOn && (!SHOOTER_HOLD_SPEED || speedBlind || atSpeed(actualRpm, targetRpm));
         boolean aimReady = blind || (cellKnown ? Math.abs(cellBearing) <= AIM_TOLERANCE_DEG : odometryAim && !noWayRound && turretThere);
         // On the wrong side of the hive nothing can go in: hold the balls (and say so to shootingDone()).
         boolean wrongSide = onWrongSide();

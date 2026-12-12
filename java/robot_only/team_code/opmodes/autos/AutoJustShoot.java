@@ -15,8 +15,8 @@ import org.firstinspires.ftc.teamcode.Constants;
 @Autonomous(name = "Auto: Just Shoot (red)", group = "Autonomous")
 public class AutoJustShoot extends RedAutoOpMode {
 
-    /** Where the robot is placed: the same spot as the start of AutoPath. */
-    private final Pose start = PoseFactory.degrees().of(56, 8, 90);
+    /** Where the robot is placed: the same spot as the start of AutoPath (against the wall, the middle of the robot is about 10 in from it). */
+    private final Pose start = PoseFactory.degrees().of(56, 10.1, 90);
     /** At the start of a match the audience-side cell of the red hive is the raised one. */
     static final Vector2D TARGET = Constants.Field.redHiveAudience;
 

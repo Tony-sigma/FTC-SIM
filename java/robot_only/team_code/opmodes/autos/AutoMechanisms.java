@@ -32,8 +32,15 @@ public class AutoMechanisms {
     static final double SHOOT_FEED_SECONDS = 3.0;
     /** Give up on a "shoot" after this long, ready or not, so the autonomous never gets stuck. */
     static final double SHOOT_GIVE_UP_SECONDS = 7.0;
-    /** Feed only while the flywheel is within this share of the speed the table asks for (0.05 = 5 %). */
-    static final double RPM_TOLERANCE = 0.05;
+    /**
+     * Feed only while the flywheel is no more than RPM_TOO_SLOW below the speed the table asks for and no
+     * more than RPM_TOO_FAST above it (0.01 = 1 %). The slow side is the strict one: after each ball the
+     * wheel comes back up from below, and a ball let go early falls short. In the simulator a loose
+     * tolerance made the first shots miss about half the time; with these they tipped the hive every time.
+     * NOT checked on the real robot: if the real flywheel's reading never settles this closely (the hub
+     * reports speed in steps of about 43 rpm), loosen RPM_TOO_SLOW a little.
+     */
+    static final double RPM_TOO_SLOW = 0.01, RPM_TOO_FAST = 0.04;
     /**
      * How fast the turret really turns, in degrees per second. The turret servo has no sensor, so the
      * code waits this long for it to arrive before feeding. NOT MEASURED: the Speed servo's catalogue
@@ -180,7 +187,7 @@ public class AutoMechanisms {
         double actualRpm = Math.abs(((DcMotorEx) robot.turret.motor1).getVelocity(AngleUnit.DEGREES) / 6.0);
 
         // ---- feeding: the intakes are also the feeders, and there is no gate ----
-        boolean speedReady = flywheelOn && targetRpm > 0 && Math.abs(actualRpm - targetRpm) <= RPM_TOLERANCE * targetRpm;
+        boolean speedReady = flywheelOn && targetRpm > 0 && actualRpm >= targetRpm * (1.0 - RPM_TOO_SLOW) && actualRpm <= targetRpm * (1.0 + RPM_TOO_FAST);
         boolean fire = shooting && speedReady && turretThere;
         if (fire) fedFor += dt;
         robot.intake.setPower(intakeOn || fire ? INTAKE_POWER : 0.0);

@@ -99,8 +99,15 @@ public class BiobuzzTeleOp extends OpMode {
     static final double MANUAL_RPM = 1400.0;
     /** A nectar needs the flywheel about this much faster than a pollen for the same shot. */
     static final double NECTAR_SPEED_FACTOR = 1.04;
-    /** Shoot only while the flywheel is within this fraction of the speed the shot needs. */
-    static final double SPEED_TOLERANCE = 0.06;
+    /**
+     * Shoot only while the flywheel is no more than SPEED_TOO_SLOW below the speed the shot needs and no
+     * more than SPEED_TOO_FAST above it (0.01 = 1 %). The slow side is the strict one: after each ball
+     * the wheel comes back up from below, and a ball let go early falls short. It used to be 6 % either
+     * way, and in the simulator the autonomous's first balls then tipped the hive in 2 runs of 4.
+     * The price is a slightly slower burst. If the real flywheel's reading never settles this closely
+     * (the hub reports speed in steps of about 43 rpm), loosen SPEED_TOO_SLOW a little.
+     */
+    static final double SPEED_TOO_SLOW = 0.01, SPEED_TOO_FAST = 0.04;
 
     // ---- Gate servo at the neck (check with "Test: Servos"). No gate on the robot? Leave it out of the configuration. ----
     static final double GATE_CLOSED = 0.0, GATE_OPEN = 1.0;
@@ -161,10 +168,11 @@ public class BiobuzzTeleOp extends OpMode {
     /**
      * Where the robot stands when INIT is pressed, in the SAME field coordinates as the Pedro Pathing
      * paths: inches from the field corner on the audience's left, x to the right, y away from the
-     * audience. Heading 0 = facing +x, 90 = facing away from the audience. This is the start of AutoPath.
+     * audience. Heading 0 = facing +x, 90 = facing away from the audience. This is the start of AutoPath:
+     * against the audience wall, where the middle of this 17.3 in long robot is about 10 in from it.
      * (Straight after an autonomous, the TeleOp carries on from where the autonomous ended instead.)
      */
-    static final double START_X_IN = 56.0, START_Y_IN = 8.0, START_HEADING_DEG = 90.0;
+    static final double START_X_IN = 56.0, START_Y_IN = 10.1, START_HEADING_DEG = 90.0;
     /**
      * Where the hives are, in those coordinates. These come from the simulator's model of the field,
      * NOT from a measured field: check them with a tape measure on a real one.
@@ -546,7 +554,7 @@ public class BiobuzzTeleOp extends OpMode {
         // ---- intake, feeders, gate ----
         boolean shoot = gamepad1.right_trigger > 0.3;
         boolean intake = gamepad1.left_trigger > 0.3;
-        boolean speedReady = !SHOOTER_HOLD_SPEED || speedBlind || Math.abs(actualRpm - targetRpm) <= SPEED_TOLERANCE * targetRpm;
+        boolean speedReady = !SHOOTER_HOLD_SPEED || speedBlind || atSpeed(actualRpm, targetRpm);
         // Aimed: the camera says so while it sees the cell; otherwise the turret has reached the odometry's angle.
         boolean aimReady = !autoAim || (cellKnown ? Math.abs(cellBearing) <= AIM_TOLERANCE_DEG : odometryAim && !noWayRound && turretThere);
         boolean fire = shoot && speedReady && aimReady;
@@ -615,6 +623,11 @@ public class BiobuzzTeleOp extends OpMode {
         // Only add up the shortfall once the speed is close, so spinning up from rest does not overshoot.
         if (Math.abs(shortfall) < 0.03) speedSum = Math.max(-0.15, Math.min(0.15, speedSum + shortfall * dt));
         return Math.max(0.0, Math.min(1.0, base + SHOOTER_KP * shortfall + SHOOTER_KI * speedSum));
+    }
+
+    /** True while the flywheel is close enough to the speed wanted for a ball to be let go. */
+    static boolean atSpeed(double actualRpm, double wantedRpm) {
+        return actualRpm >= wantedRpm * (1.0 - SPEED_TOO_SLOW) && actualRpm <= wantedRpm * (1.0 + SPEED_TOO_FAST);
     }
 
     /** At the start of a match one cell of each hive is up: the audience-side one for red, the far one for blue. */
