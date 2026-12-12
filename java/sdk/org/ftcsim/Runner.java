@@ -51,6 +51,7 @@ public class Runner {
             op.gamepad2 = link.gamepad2;
             op.telemetry = telemetry;
             link.setPhase("init");
+            placeAtStart(op, link);
             if (op instanceof LinearOpMode) {
                 final Throwable[] failure = {null};
                 Thread t = new Thread(new Runnable() { public void run() {
@@ -102,6 +103,25 @@ public class Runner {
             }
             link.setTelemetry("OpMode crashed:\n" + cause);
             return 1;
+        }
+    }
+
+    /**
+     * An OpMode may say where on the field it starts, with a method the real robot simply never calls:
+     *     public double[] simStartPose() { return new double[]{x, y, headingDegrees}; }
+     * in the Pedro Pathing coordinates (inches from the field's corner). The simulator then stands the
+     * robot there before the OpMode initialises, so each autonomous starts from its own spot.
+     */
+    static void placeAtStart(OpMode op, SimLink link) {
+        try {
+            Object pose = op.getClass().getMethod("simStartPose").invoke(op);
+            if (!(pose instanceof double[]) || ((double[]) pose).length < 3) return;
+            double[] p = (double[]) pose;
+            link.placeRobot(p[0] - 72.0, p[1] - 72.0, p[2]);
+        } catch (NoSuchMethodException e) {
+            // most OpModes do not say: the robot stays where the simulator put it
+        } catch (ReflectiveOperationException e) {
+            System.out.println("WARNING: simStartPose() failed: " + e);
         }
     }
 

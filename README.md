@@ -139,8 +139,12 @@ the screen shows a ready-made row for the shot table, so it is the tool for buil
 for an autonomous: levers, intakes, gate, flywheel, hood, turret and camera. It reads the robot's
 settings from `BiobuzzTeleOp`, so they live in one place. `AutoJustShoot` ("Auto: Just Shoot") uses
 it to shoot the starting balls without driving, aiming from the starting spot (so it works with no
-camera). `AutoPath` is the team's seven-path Pedro Pathing autonomous
-with the lever, intake and shoot steps added, and it runs in the sim: `java/libs` holds the Pedro
+camera). `AutoPathBase` is the team's seven-path Pedro Pathing autonomous
+with the lever, intake and shoot steps; `AutoPath` and `AutoPath2` are two routes for it (ten points
+each), and `AutoPathBlue` and `AutoPath2Blue` run the same points for blue, turned half a turn about
+the middle of the field. An OpMode can say where it starts with a `simStartPose()` method, which the
+real robot never calls: the sim then stands the robot there before INIT, so each of the four starts
+from its own spot. They run in the sim: `java/libs` holds the Pedro
 Pathing and Ivy sources (BSD 3-Clause, their licence files are beside them), which `RunSim.java`
 compiles after the stand-in SDK, and `Constants.java` sets the follower up with the team's tuning
 numbers from the real robot. Its route: shoot the balls it starts with, in to the first flower and back out

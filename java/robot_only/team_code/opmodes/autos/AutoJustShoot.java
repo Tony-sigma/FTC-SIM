@@ -16,22 +16,27 @@ import org.firstinspires.ftc.teamcode.Constants;
 public class AutoJustShoot extends RedAutoOpMode {
 
     /** Where the robot is placed: the same spot as the start of AutoPath (against the wall, the middle of the robot is about 10 in from it). */
-    private final Pose start = PoseFactory.degrees().of(56, 10.1, 90);
-    /** At the start of a match the audience-side cell of the red hive is the raised one. */
-    static final Vector2D TARGET = Constants.Field.redHiveAudience;
+    protected Pose startPose() {
+        return PoseFactory.degrees().of(56, 10.1, 90);
+    }
+
+    /** What it shoots at: the cell of our hive that is raised when the match starts. */
+    protected Vector2D target() {
+        return Constants.Field.redHiveAudience;
+    }
 
     private AutoMechanisms mech;
 
     @Override
     public Pose getStartingPose() {
-        return start;
+        return startPose();
     }
 
     @Override
     public void init() {
         super.init();
         mech = new AutoMechanisms(robot, telemetry);
-        mech.setTarget(TARGET);
+        mech.setTarget(target());
         mech.setAiming(true);   // turn the turret to the hive while waiting for start
     }
 

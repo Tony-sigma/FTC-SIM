@@ -164,11 +164,30 @@ public class SimLink {
             if (!first) b.append(','); first = false;
             b.append(Json.quote(name));
         }
-        b.append("],\"telemetry\":").append(Json.quote(telemetry)).append("}\n");
+        b.append("]");
+        if (place != null) b.append(",\"place\":[").append(place[0]).append(',').append(place[1]).append(',').append(place[2]).append("]");
+        b.append(",\"telemetry\":").append(Json.quote(telemetry)).append("}\n");
         try { out.write(b.toString()); out.flush(); } catch (IOException e) { connected = false; stopRequested = true; }
     }
 
     private volatile boolean stateSeen = false;
+    private volatile double[] place = null;
+
+    /**
+     * Ask the simulator to stand the robot at this pose (FTC field coordinates: inches from the middle
+     * of the field, degrees) before the OpMode initialises. Used for an autonomous that says where it
+     * starts (see Runner). Waits until the simulator reports the robot there.
+     */
+    public void placeRobot(double xIn, double yIn, double headingDeg) {
+        place = new double[]{xIn, yIn, headingDeg};
+        send();
+        long deadline = System.currentTimeMillis() + 2000;
+        while (connected && System.currentTimeMillis() < deadline) {
+            waitForPacket();
+            if (stateSeen && Math.hypot(pinpointPose[0] - xIn, pinpointPose[1] - yIn) < 0.5) break;
+        }
+        place = null;
+    }
 
     /**
      * Wait (at most two seconds) for the simulator's first report of where the robot is. An OpMode that

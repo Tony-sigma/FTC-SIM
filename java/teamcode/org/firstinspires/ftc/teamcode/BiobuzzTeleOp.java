@@ -632,12 +632,21 @@ public class BiobuzzTeleOp extends OpMode {
 
     /** At the start of a match one cell of each hive is up: the audience-side one for red, the far one for blue. */
     static boolean startsWithAudienceCellUp() {
-        return OUR_ALLIANCE.equals("RED");
+        return startsWithAudienceCellUp(OUR_ALLIANCE);
+    }
+
+    /** The same for either alliance ("RED" or "BLUE"): an autonomous can be for the other colour than the TeleOp setting. */
+    static boolean startsWithAudienceCellUp(String alliance) {
+        return alliance.equals("RED");
     }
 
     /** Where the opening of one of OUR hive's cells is on the field when that cell is the raised one: {x, y}. */
     static double[] cellPosition(boolean audienceCell) {
-        double x = OUR_ALLIANCE.equals("RED") ? RED_HIVE_X_IN : BLUE_HIVE_X_IN;
+        return cellPosition(OUR_ALLIANCE, audienceCell);
+    }
+
+    static double[] cellPosition(String alliance, boolean audienceCell) {
+        double x = alliance.equals("RED") ? RED_HIVE_X_IN : BLUE_HIVE_X_IN;
         return new double[]{x, HIVE_Y_IN + (audienceCell ? -CELL_FROM_HIVE_MIDDLE_IN : CELL_FROM_HIVE_MIDDLE_IN)};
     }
 
@@ -646,11 +655,15 @@ public class BiobuzzTeleOp extends OpMode {
      * {how many degrees LEFT of straight ahead the turret must point, distance from the camera to the cell's opening}.
      */
     static double[] aimFromPose(double x, double y, double headingDeg, boolean audienceCell) {
+        return aimFromPose(OUR_ALLIANCE, x, y, headingDeg, audienceCell);
+    }
+
+    static double[] aimFromPose(String alliance, double x, double y, double headingDeg, boolean audienceCell) {
         double heading = Math.toRadians(headingDeg);
         // The turret's turning centre on the field.
         double turretX = x + TURRET_FORWARD_IN * Math.cos(heading) - TURRET_LEFT_IN * Math.sin(heading);
         double turretY = y + TURRET_FORWARD_IN * Math.sin(heading) + TURRET_LEFT_IN * Math.cos(heading);
-        double[] cell = cellPosition(audienceCell);
+        double[] cell = cellPosition(alliance, audienceCell);
         double dx = cell[0] - turretX, dy = cell[1] - turretY;
         double angle = wrapDegrees(Math.toDegrees(Math.atan2(dy, dx)) - headingDeg);
         double flat = Math.hypot(dx, dy) - CAMERA_AHEAD_OF_TURRET_IN;   // along the floor, from the lens

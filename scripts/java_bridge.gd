@@ -161,6 +161,11 @@ func _apply(msg: Dictionary) -> void:
 	flavor = str(msg.get("flavor", flavor))
 	phase = str(msg.get("phase", phase))
 	telemetry = str(msg.get("telemetry", telemetry))
+	# An autonomous that says where it starts: stand the robot there (only before start is pressed).
+	var place: Array = msg.get("place", [])
+	if place.size() >= 3 and phase == "init" and robot != null:
+		if Vector2(robot.get_pose_ftc().x, robot.get_pose_ftc().y).distance_to(Vector2(float(place[0]), float(place[1]))) > 0.05:
+			robot.set_pose_ftc(float(place[0]), float(place[1]), float(place[2]))
 	var motors: Dictionary = msg.get("motors", {})
 	for name in motors:
 		var p := clampf(float(motors[name]), -1.0, 1.0)

@@ -67,11 +67,21 @@ public class BiobuzzMechanisms {
     private int shotsAsked = 0;
     private double wrongSideFor = 0.0;
     // Aiming from the robot's position on the field (see BiobuzzTeleOp, "Aiming with the odometry").
-    private boolean poseGiven = false, targetAudience = startsWithAudienceCellUp();
+    private boolean poseGiven = false, targetAudience;
+    /** "RED" or "BLUE": whose hive this robot shoots at. */
+    private final String alliance;
     private double fieldX, fieldY, fieldHeading, aimCorrection = 0.0, turretReached = TURRET_CENTER;
 
+    /** For the alliance set in BiobuzzTeleOp (OUR_ALLIANCE). */
     public BiobuzzMechanisms(HardwareMap hardwareMap, Telemetry telemetry) {
+        this(hardwareMap, telemetry, OUR_ALLIANCE);
+    }
+
+    /** For a given alliance, "RED" or "BLUE": an autonomous for the other colour than the TeleOp setting. */
+    public BiobuzzMechanisms(HardwareMap hardwareMap, Telemetry telemetry, String alliance) {
         this.telemetry = telemetry;
+        this.alliance = alliance;
+        targetAudience = startsWithAudienceCellUp(alliance);
         intakeA = motor(hardwareMap, "intakeA", REVERSE_INTAKE_A);
         intakeB = motor(hardwareMap, "intakeB", REVERSE_INTAKE_B);
         shooterLeft = motor(hardwareMap, "shooterLeft", REVERSE_SHOOTER_LEFT);
@@ -172,7 +182,7 @@ public class BiobuzzMechanisms {
 
     /** True while the robot is on the wrong side of the hive for the cell it is aiming at: that cell opens away from it. */
     public boolean onWrongSide() {
-        return poseGiven && (targetAudience ? fieldY > cellPosition(true)[1] : fieldY < cellPosition(false)[1]);
+        return poseGiven && (targetAudience ? fieldY > cellPosition(alliance, true)[1] : fieldY < cellPosition(alliance, false)[1]);
     }
 
     public void stopShooting() { shooting = false; }
@@ -212,7 +222,7 @@ public class BiobuzzMechanisms {
                     if (seesCell || !(d instanceof AprilTagClusterDetection)) continue;
                     AprilTagClusterDetection cluster = (AprilTagClusterDetection) d;
                     if (cluster.metadata == null || cluster.ftcPose == null) continue;
-                    if (!cluster.metadata.name.startsWith(OUR_ALLIANCE)) continue;
+                    if (!cluster.metadata.name.startsWith(alliance)) continue;
                     // A cell seen upside down is the lowered one, so the raised one is the other: aim at that.
                     // Edge-on (seen from beside the hive) the camera cannot tell: such a sighting is ignored.
                     double tilt = Math.abs(cluster.ftcPose.roll);
@@ -233,7 +243,7 @@ public class BiobuzzMechanisms {
         // Neither the robot's position nor (in time) the camera: shoot with the fixed values instead.
         boolean blind = !poseGiven && (aprilTag == null || (shooting && !sawCellThisShot && now - shootAskedAt > CAMERA_WAIT_SECONDS));
         // What the odometry says about the shot: {turret angle left of straight ahead, distance camera to cell}.
-        double[] odoAim = aimFromPose(fieldX, fieldY, fieldHeading, targetAudience);
+        double[] odoAim = aimFromPose(alliance, fieldX, fieldY, fieldHeading, targetAudience);
 
         // ---- turret ----
         double maxStep = TURRET_SPEED_DEG_PER_S / TURRET_TRAVEL_DEG * dt;

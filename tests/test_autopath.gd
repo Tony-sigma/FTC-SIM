@@ -1,7 +1,8 @@
 extends SceneTree
 ## The team's seven-path autonomous (Pedro Pathing + Ivy), run for real against the sim:
 ##   godot --headless -s tests/test_autopath.gd
-## Pedro Pathing reads the wall clock, and the sim's physics run in real time, so this takes 30 s.
+## Pedro Pathing reads the wall clock, and the sim's physics run in real time, so this takes about
+## two and a half minutes: four autonomous runs of 30 s each.
 
 var fails := 0
 
@@ -98,6 +99,38 @@ func _run() -> void:
 
 	main.reset_all()
 	await wait_for(func(): return not bridge.connected and not runner.is_running(), 5.0)
+
+	# ---- The other three: route 2, and both routes for BLUE (the red points turned half a turn) ----
+	# Each says where it starts, and the simulator stands the robot there. Whole run each time: the hive
+	# of its own colour must tip, more must go into the raised cell afterwards, and it must end in its
+	# own loading zone.
+	for other in [["AutoPath 2", "red", Vector2(58.8, 10.1), 90.0, Vector2(10.4, 110.4)],
+			["AutoPath (blue)", "blue", Vector2(88.0, 133.9), -90.0, Vector2(133.6, 33.6)],
+			["AutoPath 2 (blue)", "blue", Vector2(85.2, 133.9), -90.0, Vector2(133.6, 33.6)]]:
+		var title: String = other[0]
+		var colour: String = other[1]
+		runner.launch(title)
+		ok = await wait_for(func(): return bridge.connected and bridge.phase == "init", 90.0)
+		await steps(60)
+		var stands: Vector2 = at.call()
+		check("%s: compiles, and the robot stands on its own starting spot" % title, ok and stands.distance_to(other[2]) < 0.5 and absf(wrapf(robot.get_pose_ftc().z - float(other[3]), -180.0, 180.0)) < 2.0,
+			"at %.1f, %.1f facing %.0f | %s" % [stands.x, stands.y, robot.get_pose_ftc().z, runner.log_tail.replace("\n", " | ")])
+		main._start_pressed()
+		var most_in_cell := 0
+		var tipped_at := -1.0
+		for i in 300:   # 30 s
+			await steps(12)
+			if field.tips[colour] >= 1 and tipped_at < 0.0:
+				tipped_at = i / 10.0
+			if tipped_at >= 0.0:
+				most_in_cell = maxi(most_in_cell, field.cell_count(colour, true))
+		check("%s: the first shots tip the %s hive" % [title, colour], tipped_at >= 0.0 and tipped_at < 8.0, "tipped after %.1f s" % tipped_at)
+		check("%s: later shots go into the cell that came up" % title, most_in_cell >= 2 or field.tips[colour] >= 2, "%d in the raised cell at most, %d tips" % [most_in_cell, field.tips[colour]])
+		check("%s: ends in its loading zone, lever up, still running" % title, at.call().distance_to(other[4]) < 4.0 and robot.lever_front_deg < 20.0 and bridge.connected and not runner.log_tail.contains("ERROR"),
+			"at %.1f, %.1f, lever %.0f | %s" % [at.call().x, at.call().y, robot.lever_front_deg, runner.log_tail.replace("\n", " | ")])
+		main.reset_all()
+		await wait_for(func(): return not bridge.connected and not runner.is_running(), 5.0)
+
 	print("\n%s" % ("ALL TESTS PASSED" if fails == 0 else "%d TEST(S) FAILED" % fails))
 	runner.stop()
 	quit(1 if fails > 0 else 0)

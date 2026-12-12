@@ -34,7 +34,8 @@ func _scan_dir(path: String, out: Array) -> void:
 		return
 	for sub in dir.get_directories():
 		_scan_dir(path.path_join(sub), out)
-	var annotation := RegEx.create_from_string("@(TeleOp|Autonomous)\\b\\s*(\\(([^)]*)\\))?")
+	# The brackets of the annotation; a name in quotes may itself hold brackets, as in "AutoPath (blue)".
+	var annotation := RegEx.create_from_string("@(TeleOp|Autonomous)\\b\\s*(\\(((?:[^)\"]|\"[^\"]*\")*)\\))?")
 	var name_attr := RegEx.create_from_string("name\\s*=\\s*\"([^\"]*)\"")
 	var class_name_re := RegEx.create_from_string("\\bclass\\s+(\\w+)")
 	for file in dir.get_files():
