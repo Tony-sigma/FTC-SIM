@@ -22,7 +22,7 @@ public class AutoJustShootBlue extends AutoJustShoot {
 
     @Override
     protected Pose startPose() {
-        return PoseFactory.degrees().of(144.0 - 56, 144.0 - 10.1, 90 + 180);
+        return PoseFactory.degrees().of(Constants.Field.size - 56, Constants.Field.size - Constants.Drivetrain.height / 2, 90 + 180);
     }
 
     @Override

@@ -38,8 +38,12 @@ import org.firstinspires.ftc.teamcode.Intake;
  * The robot reaches both flowers front first, so only the front kicker is used.
  *
  * BLUE: the field is the same for both alliances turned half a turn about its middle, so a blue
- * autonomous uses the red points turned the same way: x becomes 144 - x, y becomes 144 - y, and the
- * heading gets 180 degrees added. This file does that; the points are always written as RED ones.
+ * autonomous uses the red points turned the same way: x becomes size - x, y becomes size - y (size is
+ * Constants.Field.size), and the heading gets 180 degrees added. This file does that; the points are
+ * always written as RED ones.
+ *
+ * COORDINATES: the same as the rest of this code (BaseTeleop, Constants.Field): inches measured from
+ * the walls, so a robot standing against a wall has its middle half a robot away from it.
  *
  * The turret is aimed from the robot's position (Turret.setTurretTarget). The camera is not used.
  */
@@ -68,7 +72,8 @@ public abstract class AutoPathBase extends AutoOpMode {
      * What every later shot is aimed at: our hive's other cell. The first shots tip the hive over, so
      * that cell comes up, and all the later shots are taken from that side of the field. If the first
      * shots do NOT tip the hive, the later ones are wasted: this robot has no way to know.
-     * (Constants.Field.getShootTarget is NOT used here: from that side it returns the first cell.)
+     * (Constants.Field.getShootTarget gives the same answer for red. For BLUE it returns the cell on the
+     * other side of the hive from the robot, so it is not used here.)
      */
     private Vector2D laterTarget() {
         return blue() ? Constants.Field.blueHiveScoring : Constants.Field.redHiveScoring;
@@ -97,7 +102,8 @@ public abstract class AutoPathBase extends AutoOpMode {
 
     /** One point of the route as a Pedro Pathing pose, turned half a turn for blue. */
     private Pose pose(double[] p) {
-        return blue() ? poseFactory.of(144.0 - p[0], 144.0 - p[1], p[2] + 180.0) : poseFactory.of(p[0], p[1], p[2]);
+        double size = Constants.Field.size;
+        return blue() ? poseFactory.of(size - p[0], size - p[1], p[2] + 180.0) : poseFactory.of(p[0], p[1], p[2]);
     }
 
     private void loadPoints() {
@@ -127,14 +133,9 @@ public abstract class AutoPathBase extends AutoOpMode {
     public void init() {
         super.init();
         mech = new AutoMechanisms(robot, telemetry);
-        // Turn the turret to the hive while waiting for start, so the first shot does not wait for it.
         mech.setTarget(firstTarget());
-        mech.setAiming(true);
-    }
-
-    @Override
-    public void init_loop() {
-        mech.update(getRuntime());
+        // Nothing moves during INIT: the turret must not turn while the kickers are stowed (BaseTeleop
+        // does not turn it then either).
     }
 
     @Override
@@ -157,6 +158,7 @@ public abstract class AutoPathBase extends AutoOpMode {
     public void stop() {
         if (mech != null) mech.stop();
         if (vision != null) vision.close();
+        super.stop();   // AutoOpMode remembers where the robot ended, for the TeleOp
     }
 
     @Override

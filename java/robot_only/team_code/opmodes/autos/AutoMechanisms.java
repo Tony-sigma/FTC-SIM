@@ -157,14 +157,18 @@ public class AutoMechanisms {
             Pose pose = robot.drivetrain.pose();
             distance = target.distance(pose.toVector2D());   // inches along the floor, robot centre to target
             if (aiming) {
+                // Before the first command the turret is where Turret believes it is (straight ahead
+                // when the OpMode starts), so the wait for it to arrive is measured from there.
+                if (Double.isNaN(turretReached)) {
+                    double from = (((robot.turret.getTurretAngle() + Constants.Turret.degreeOffset) % 360.0) + 360.0) % 360.0;
+                    turretReached = Math.min(from, Constants.Turret.servoRange / Constants.Turret.turretGearRatio);
+                }
                 robot.turret.setTurretTarget(target);
                 // The same sum as Turret.setTurretAngle, to know where the servo was sent.
                 double relative = Math.toDegrees(Math.atan2(target.y() - pose.y(), target.x() - pose.x()) - pose.heading());
                 double wrapped = (((relative + Constants.Turret.degreeOffset) % 360.0) + 360.0) % 360.0;
                 double travel = Constants.Turret.servoRange / Constants.Turret.turretGearRatio;   // the servo stops here
                 turretWanted = Math.min(wrapped, travel);
-                // First command: nobody knows where the turret was, so assume the far end of its travel.
-                if (Double.isNaN(turretReached)) turretReached = turretWanted > travel / 2.0 ? 0.0 : travel;
             }
         }
         // The servo follows the command at its own speed; keep track of where it has got to.
