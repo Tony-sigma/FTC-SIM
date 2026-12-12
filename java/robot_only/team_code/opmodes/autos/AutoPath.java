@@ -21,15 +21,16 @@ import org.firstinspires.ftc.teamcode.Intake;
  * RED autonomous: drive the seven paths, working the kickers, the intakes and the shooter on the way.
  *
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
- *   path 1         to a spot in front of the first flower (left wall)
- *   path 2         front kicker DOWN, straight in to the flower
+ *   path 1         front kicker DOWN as it starts (it stays down until path 7); to a spot in front of
+ *                  the first flower (left wall)
+ *   path 2         straight in to the flower
  *   end of path 2  intake for INTAKE_1_MS
- *   path 3         kickers UP, straight back out
+ *   path 3         straight back out
  *   path 4         the curve across to the far side; flywheel spins up and the turret turns to the hive
  *   path 5         straight in to the second flower (far wall)
- *   end of path 5  shoot; then front kicker DOWN and intake for INTAKE_2_MS; then shoot again
- *   path 6         kickers UP, straight back out
- *   path 7         to the loading zone
+ *   end of path 5  shoot; then intake for INTAKE_2_MS; then shoot again
+ *   path 6         straight back out
+ *   path 7         kickers back UP as it starts; to the loading zone
  *   last 3 seconds wherever it is by then: stop moving and shoot one last time   <- LAST_SHOT_AT_SECONDS
  *
  * The robot reaches both flowers front first, so only the front kicker is used.
@@ -167,14 +168,15 @@ public class AutoPath extends RedAutoOpMode {
             // here on it aims at the hive's far cell.
             instant(() -> mech.setTarget(LATER_TARGET)),
 
+            // The front kicker goes down now and STAYS down until path 7: lowered early, it is already out
+            // of the way when the robot reaches a flower (lowered at the flower, it came down onto it).
+            instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),
             drive(path1()),                                                // to in front of the first flower
 
-            instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // front kicker down, in to the flower
-            drive(path2()),
+            drive(path2()),                                                // straight in to the flower
             mech.intakeFor(INTAKE_1_MS),
 
-            instant(() -> mech.setKicker(Intake.KickerPos.IDLE)),         // kickers up, back out
-            drive(path3()),
+            drive(path3()),                                                // straight back out
 
             instant(() -> mech.prepareToShoot()),                          // spin up and aim during path 4
             drive(path4()),
@@ -183,14 +185,13 @@ public class AutoPath extends RedAutoOpMode {
             // get on this line, and in the simulator those two inches decided whether the shots went in.
             mech.shoot(),
 
-            instant(() -> mech.setKicker(Intake.KickerPos.DOWN_FRONT)),   // front kicker down: the flower gives its pollen
             instant(() -> mech.setAiming(true)),                           // keep the turret on the hive (flywheel off: there is
             mech.intakeFor(INTAKE_2_MS),                                   //  no gate, so it must not spin while intaking)
             mech.shoot(),                                                  // 3rd shots: from the same spot
 
-            instant(() -> mech.setKicker(Intake.KickerPos.IDLE)),         // kickers up, back out
-            drive(path6()),
+            drive(path6()),                                                // straight back out
 
+            instant(() -> mech.setKicker(Intake.KickerPos.IDLE)),         // kickers back up as path 7 starts, as at the start
             drive(path7())                                                 // to the loading zone
         );
     }

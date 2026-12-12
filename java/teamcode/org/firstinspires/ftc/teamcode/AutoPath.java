@@ -25,15 +25,16 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
  *
  * What happens, in order:
  *   (start)        shoot the balls the robot starts with            <- SHOOT_PRELOAD_FIRST
- *   path 1         to a spot in front of the first flower (left wall)
- *   path 2         front lever DOWN, straight in to the flower
+ *   path 1         front lever DOWN as it starts (it stays down until path 7); to a spot in front of the
+ *                  first flower (left wall)
+ *   path 2         straight in to the flower
  *   end of path 2  intake for INTAKE_1_MS
- *   path 3         front lever UP, straight back out
+ *   path 3         straight back out
  *   path 4         the curve across to the far side; flywheel spins up and the turret turns to the hive
  *   path 5         straight in to the second flower (far wall)
- *   end of path 5  shoot; then front lever DOWN and intake for INTAKE_2_MS; then shoot again
- *   path 6         front lever UP, straight back out
- *   path 7         to the loading zone
+ *   end of path 5  shoot; then intake for INTAKE_2_MS; then shoot again
+ *   path 6         straight back out
+ *   path 7         front lever back UP as it starts; to the loading zone
  *   last 3 seconds wherever it is by then: stop moving and shoot one last time   <- LAST_SHOT_AT_SECONDS
  *
  * The robot reaches both flowers front first, so only the front lever is used.
@@ -117,14 +118,15 @@ public class AutoPath extends LinearOpMode {
             // here on it aims at the hive's far cell. (The camera corrects this if it sees otherwise.)
             instant(() -> robot.setTargetCell(!BiobuzzTeleOp.startsWithAudienceCellUp())),
 
+            // The front lever goes down now and STAYS down until path 7: lowered early, it is already out
+            // of the way when the robot reaches a flower (lowered at the flower, it came down onto it).
+            instant(() -> robot.setFrontLever(true)),
             drive(path1()),                                       // to in front of the first flower
 
-            instant(() -> robot.setFrontLever(true)),            // front lever down, in to the flower
-            drive(path2()),
+            drive(path2()),                                       // straight in to the flower
             intakeFor(INTAKE_1_MS),
 
-            instant(() -> robot.setFrontLever(false)),           // lever up, back out
-            drive(path3()),
+            drive(path3()),                                       // straight back out
 
             instant(() -> robot.prepareToShoot()),                // flywheel and aim get ready during path 4
             drive(path4()),
@@ -133,16 +135,13 @@ public class AutoPath extends LinearOpMode {
             // get on this line, and those two inches decide whether the shots go in.
             shoot(),
 
-            instant(() -> {
-                robot.setFrontLever(true);                        // front lever down: the flower gives its pollen
-                robot.prepareToShoot();                           // flywheel and aim stay ready (the gate holds the balls)
-            }),
-            intakeFor(INTAKE_2_MS),
+            instant(() -> robot.prepareToShoot()),                // flywheel and aim stay ready (the gate holds the balls)
+            intakeFor(INTAKE_2_MS),                               // the lever is down, so the flower gives its pollen
             shoot(),                                              // 3rd shots: from the same spot
 
-            instant(() -> robot.setFrontLever(false)),           // lever up, back out
-            drive(path6()),
+            drive(path6()),                                       // straight back out
 
+            instant(() -> robot.setFrontLever(false)),           // lever back up as path 7 starts, as at the start
             drive(path7())                                        // to the loading zone
         );
     }
